@@ -1,0 +1,39 @@
+{
+  "schemaVersion": 1,
+  "mode": "cozy-light",
+  "colors": {
+    "background": "{{colors.background.light.hex}}",
+    "surface": "{{colors.surface_container_low.light.hex}}",
+    "surfaceAlt": "{{colors.surface_container.light.hex}}",
+    "text": "{{colors.on_surface.light.hex}}",
+    "muted": "{{colors.on_surface_variant.light.hex}}",
+    "border": "{{colors.outline_variant.light.hex}}",
+    "accent": "{{colors.primary.light.hex}}",
+    "accentContainer": "{{colors.primary_container.light.hex}}",
+    "onAccent": "{{colors.on_primary.light.hex}}",
+    "success": "#5C6B3C",
+    "warning": "{{colors.secondary.light.hex}}",
+    "danger": "{{colors.error.light.hex}}"
+  },
+  "cozy": {
+    "primary": "{{colors.primary.light.hex}}",
+    "primaryContainer": "{{colors.primary_container.light.hex}}",
+    "secondary": "{{colors.secondary.light.hex}}",
+    "secondaryContainer": "{{colors.secondary_container.light.hex}}",
+    "tertiary": "{{colors.tertiary.light.hex}}",
+    "tertiaryContainer": "{{colors.tertiary_container.light.hex}}",
+    "surface": "{{colors.surface.light.hex}}",
+    "surfaceBright": "{{colors.surface_bright.light.hex}}",
+    "surfaceContainer": "{{colors.surface_container.light.hex}}",
+    "surfaceContainerHigh": "{{colors.surface_container_high.light.hex}}",
+    "outline": "{{colors.outline.light.hex}}",
+    "outlineVariant": "{{colors.outline_variant.light.hex}}",
+    "onSurface": "{{colors.on_surface.light.hex}}",
+    "darkSurface": "{{colors.surface_container_lowest.dark.hex}}",
+    "darkAccent": "{{colors.primary.dark.hex}}"
+  },
+  "hyprland": {
+    "activeBorder": "rgba({{colors.primary.light.hex_stripped}}ee)",
+    "inactiveBorder": "rgba({{colors.outline_variant.light.hex_stripped}}aa)"
+  }
+}

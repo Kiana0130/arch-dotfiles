@@ -1,0 +1,21 @@
+# =============================================================================
+# arch-dotfiles — Matugen 4.2.0 Configuration (Cozy Retro Planner Dynamic Theme)
+# =============================================================================
+# Generates a readability-safe Cozy Retro Planner palette with wallpaper-derived
+# accents and subtle warm surface harmony.
+# Generated outputs live strictly in XDG cache (~/.cache/arch-dotfiles/theme/),
+# never inside the Git repository.
+#
+# Verified against installed Matugen 4.2.0:
+#   matugen image -c matugen/config.toml -m light --source-color-index 0 <image>
+
+[config]
+fallback_color = "#C88A4B"
+
+[templates.quickshell]
+input_path = "./templates/quickshell-colors.json"
+output_path = "~/.cache/arch-dotfiles/theme/colors.json"
+
+[templates.hyprland]
+input_path = "./templates/hyprland-colors.lua"
+output_path = "~/.cache/arch-dotfiles/theme/hyprland-colors.lua"

@@ -1,0 +1,12 @@
+# =============================================================================
+# packages/base.txt — Core Foundation & Repository Tools (Phase 2)
+# =============================================================================
+# All packages below are verified in official Arch Linux repositories.
+# Format: <package-name>  # [repo] phase / reason
+# Do NOT install automatically; review before installing with pacman.
+
+git     # [extra] Phase 2 — version control
+stow    # [extra] Phase 2 — GNU Stow deployment layer (not installed yet on audit host)
+lua     # [extra] Phase 2 — Lua syntax validation (luac) and tooling
+bash    # [core]  Phase 2 — safe installer/helper script interpreter
+foot    # [extra] Phase 2 — default lightweight Wayland terminal emulator

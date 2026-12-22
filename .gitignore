@@ -1,0 +1,127 @@
+# =============================================================================
+# arch-dotfiles — .gitignore
+# =============================================================================
+# All private data, secrets, runtime state, and generated caches MUST live
+# outside this repository (under XDG directories). These rules act as an
+# extra safety net; never commit sensitive files expecting .gitignore to
+# erase tracked history.
+
+# --- Secrets & Credentials ---
+.env
+.env.*
+*.env
+!.env.example
+!*.env.example
+secrets/
+**/secrets/
+*.secret
+*.key
+*.pem
+*.p12
+*.kdbx
+*.gpg
+*.asc
+*.token
+*.token.*
+tokens.local.*
+*-token.*
+credentials.json
+credentials.yaml
+credentials.yml
+credentials.toml
+credentials.env
+*.credentials
+*.credentials.*
+*ics*url*
+*.ics
+*.ics.local
+calendar-url*
+!*.example
+
+# --- Productivity & Personal Runtime Data ---
+*.db
+*.db-shm
+*.db-wal
+*.sqlite
+*.sqlite3
+journal/
+**/journal/
+todo*.json
+todos*.json
+notes*.json
+sticky-notes*.json
+agenda*.json
+calendar*.json
+pomodoro*.json
+progress*.json
+widget-positions*.json
+dashboard-state*.json
+screen-time/
+**/screen-time/
+screen-time*.json
+screen-time*.log
+screen-time*.csv
+screen-time*.tsv
+screentime*.json
+screentime*.log
+screentime*.csv
+screentime*.tsv
+file-shelf*.json
+notifications-history*.json
+selected-wallpaper*.json
+*.personal.*
+
+# --- Generated Theme, Cache & Runtime State ---
+cache/
+**/cache/
+generated/
+**/generated/
+matugen-output/
+theme-generated.*
+colors-generated.*
+palette-generated.*
+*.cache
+state/
+**/state/
+*.state
+*.pid
+*.sock
+
+# --- Logs, Temporary Files & Backups ---
+*.log
+logs/
+*.tmp
+*.temp
+*.swp
+*.swo
+*~
+*.bak
+*.backup
+*.orig
+*.rej
+backup/
+backups/
+arch-dotfiles-backup-*
+
+# --- Personal Wallpapers (keep project assets under quickshell/assets/) ---
+wallpapers/
+**/wallpapers/
+wallpaper-cache/
+**/wallpaper-cache/
+backgrounds/
+**/backgrounds/
+
+# --- OS & Editor Artifacts ---
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
+*.luarc.local.json
+__pycache__/
+*.py[cod]
+
+# --- Local Overrides (untracked per-machine files) ---
+*.local
+*.local.lua
+*.local.toml
+*.local.json

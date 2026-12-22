@@ -1,0 +1,41 @@
+# =============================================================================
+# packages/optional.txt — Optional, Phase-Specific & Dev/Debug Tools
+# =============================================================================
+# All packages below are verified in official Arch Linux repositories.
+# None of these are required for Phase 2 Foundation. Pick only what you need.
+
+# --- Phase 2: Dev & Linting ---
+luacheck       # [extra] Lua static analysis linter
+stylua         # [extra] Lua code formatter
+
+# --- Phase 2/5: Optional Audio & Desktop Helpers ---
+# pipewire-pulse # [extra] Optional PulseAudio compatibility layer if an app requires it
+# fuzzel         # [extra] Lightweight launcher until Quickshell Search (Phase 5) is ready
+hyprlock       # [extra] Screen locker (optional session security)
+hypridle       # [extra] Idle daemon (optional power/DPMS/lock automation)
+grim           # [extra] Wayland screenshot capture
+slurp          # [extra] Wayland region selector
+wl-clipboard   # [extra] Wayland clipboard CLI (wl-copy / wl-paste)
+
+# --- Phase 3/5: Optional Qt6 Modules (enable only if verified needed by shell) ---
+# qt6-multimedia # [extra] Optional Qt6 audio/media bindings
+# qt6-5compat    # [extra] Optional Qt5 compatibility effects for QML
+
+# --- Phase 4: Productivity / Calendar Scripting ---
+python              # [core]  ICS parsing helper (scripts/sync-gcal.py)
+python-icalendar    # [extra] RFC 5545 iCalendar (.ics) parser for scripts/sync-gcal.py
+python-dateutil     # [extra] RRULE/RDATE/EXDATE recurrence expansion for scripts/sync-gcal.py
+libnotify           # [extra] notify-send CLI for Pomodoro completion notifications
+jq                  # [extra] Optional JSON inspection helper in scripts
+
+# --- Phase 5: Utility Center Optional Backends ---
+playerctl      # [extra] MPRIS CLI helper for media keys (Music.qml uses native MPRIS)
+bluez-utils    # [extra] Optional bluetoothctl CLI (QuickControls uses native BlueZ API)
+
+# --- Phase 6: Optional Wallpaper Backend ---
+awww           # [extra] Wallpaper daemon backend for Phase 6 (replaces removed swww)
+               #         Do NOT enable alongside another wallpaper daemon.
+
+# --- Phase 7: Monitoring & Performance Audit ---
+btop           # [extra] Interactive CPU/RAM/process monitor (or use htop below, not both)
+# htop         # [extra] Alternative lightweight process viewer

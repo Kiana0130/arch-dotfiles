@@ -1,0 +1,38 @@
+# =============================================================================
+# packages/desktop.txt — Desktop & Shell Dependencies (Grouped by Phase)
+# =============================================================================
+# All packages below are verified in official Arch Linux repositories.
+# Intentionally excludes overlapping daemons replaced by Quickshell:
+#   - NO waybar / polybar (replaced by Quickshell in Phase 3)
+#   - NO swaync / dunst / mako (replaced by Quickshell notifications in Phase 5)
+#   - NO extra terminals (foot is selected in base.txt)
+#   - NO awww here (optional wallpaper backend for Phase 6; see optional.txt)
+#
+# Review carefully; each dependency is tagged with the phase that needs it.
+
+# --- Phase 2: Compositor & Core System Integration ---
+hyprland                      # [extra] Wayland compositor (target 0.57.0+, Lua config)
+xdg-desktop-portal-hyprland   # [extra] Screencopy, screen sharing & portal backend
+xdg-desktop-portal-gtk        # [extra] File picker / theme portal fallback
+hyprpolkitagent               # [extra] Polkit authentication agent for Hyprland
+pipewire                      # [extra] Audio/multimedia server
+wireplumber                   # [extra] PipeWire session & policy manager (provides wpctl)
+brightnessctl                 # [extra] Backlight control (Phase 2 hardware keys & Phase 5 Quick Controls)
+
+# --- Phase 2: Base Fonts ---
+ttf-jetbrains-mono-nerd       # [extra] Monospace font + Nerd glyphs for terminal/shell
+noto-fonts                    # [extra] General UI Unicode coverage
+noto-fonts-emoji              # [extra] Emoji rendering
+
+# --- Phase 3: Quickshell Core ---
+quickshell                    # [extra] Primary QML/Qt6 shell framework (0.3.2+)
+qt6-wayland                   # [extra] Qt6 Wayland platform plugin
+qt6-declarative               # [extra] Qt6 QML/QtQuick runtime
+qt6-svg                       # [extra] SVG icon rendering in QML
+
+# --- Phase 5: Quick Controls Backends (not required for Phase 2) ---
+networkmanager                # [extra] Network management backend for Quick Controls
+bluez                         # [extra] Bluetooth stack daemon for Quick Controls (native BlueZ API)
+
+# --- Phase 6: Dynamic Theme ---
+matugen                       # [extra] Material You palette generator (dark theme accents)

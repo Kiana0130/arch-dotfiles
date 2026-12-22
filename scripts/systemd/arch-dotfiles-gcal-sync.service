@@ -1,0 +1,13 @@
+[Unit]
+Description=arch-dotfiles read-only Google Calendar ICS sync
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+# Update ExecStart if your repository is cloned in a different location.
+ExecStart=/usr/bin/python3 %h/Projects/arch-dotfiles/scripts/sync-gcal.py
+Nice=10
+IOSchedulingClass=idle
+PrivateTmp=true
+NoNewPrivileges=true

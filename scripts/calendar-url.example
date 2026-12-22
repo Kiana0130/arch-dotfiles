@@ -1,0 +1,14 @@
+# arch-dotfiles — Private Google Calendar ICS URL example
+#
+# 1. Copy this file outside the Git repository:
+#      mkdir -p "${XDG_CONFIG_HOME:-$HOME/.config}/arch-dotfiles/secrets"
+#      chmod 700 "${XDG_CONFIG_HOME:-$HOME/.config}/arch-dotfiles/secrets"
+#      cp scripts/calendar-url.example "${XDG_CONFIG_HOME:-$HOME/.config}/arch-dotfiles/secrets/calendar-url"
+#      chmod 600 "${XDG_CONFIG_HOME:-$HOME/.config}/arch-dotfiles/secrets/calendar-url"
+#
+# 2. Replace the placeholder line below with your Google Calendar
+#    "Secret address in iCal format" (read-only .ics URL).
+#
+# NEVER commit the real secret URL to Git, QML, scripts, or logs.
+
+https://calendar.google.com/calendar/ical/REPLACE_WITH_YOUR_CALENDAR_ID/private-REPLACE_WITH_YOUR_SECRET_TOKEN/basic.ics

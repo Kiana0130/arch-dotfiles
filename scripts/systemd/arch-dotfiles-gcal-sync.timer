@@ -1,0 +1,14 @@
+[Unit]
+Description=Run arch-dotfiles Google Calendar ICS sync periodically (60 min)
+
+[Timer]
+# Conservative schedule: first sync 2 minutes after login, then every 60 minutes
+# with randomized jitter to avoid unnecessary wakeups/polling spikes.
+OnStartupSec=2min
+OnUnitActiveSec=60min
+RandomizedDelaySec=2min
+Persistent=true
+Unit=arch-dotfiles-gcal-sync.service
+
+[Install]
+WantedBy=timers.target
