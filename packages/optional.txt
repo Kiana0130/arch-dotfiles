@@ -30,6 +30,8 @@ jq                  # [extra] Optional JSON inspection helper in scripts
 
 # --- Phase 5: Utility Center Optional Backends ---
 playerctl      # [extra] MPRIS CLI helper for media keys (Music.qml uses native MPRIS)
+easyeffects    # [extra] Real 10-band PipeWire audio equalizer backend (scripts/apply-equalizer.py)
+cava           # [extra] Live audio spectrum visualizer for Music utility
 bluez-utils    # [extra] Optional bluetoothctl CLI (QuickControls uses native BlueZ API)
 
 # --- Phase 6: Optional Wallpaper Backend ---

@@ -40,6 +40,7 @@ PaperCard {
     }
 
     function beginAddFocus() {
+        todoFocusReleaseTimer.stop();
         root.editingTaskId = "";
         root.setInputState(true);
         Qt.callLater(function() {
@@ -48,10 +49,24 @@ PaperCard {
     }
 
     function releaseKeyboardFocus() {
+        todoFocusReleaseTimer.stop();
         addInput.focus = false;
         root.editingTaskId = "";
         root.editingDraft = "";
         root.setInputState(false);
+    }
+
+    // Grace timer prevents premature focus drop when switching between Add input,
+    // inline edit, or waiting for Wayland OnDemand keyboard focus delivery.
+    Timer {
+        id: todoFocusReleaseTimer
+        interval: 90
+        repeat: false
+        onTriggered: {
+            if (!addInput.activeFocus && root.editingTaskId.length === 0 && root.inputFocusActive) {
+                root.setInputState(false);
+            }
+        }
     }
 
     function submitNewTask() {
@@ -209,8 +224,13 @@ PaperCard {
                     Keys.onEnterPressed: root.submitNewTask()
                     Keys.onEscapePressed: root.releaseKeyboardFocus()
                     onActiveFocusChanged: {
-                        if (!activeFocus && root.editingTaskId.length === 0) {
-                            root.setInputState(false);
+                        if (activeFocus) {
+                            todoFocusReleaseTimer.stop();
+                            if (!root.inputFocusActive) {
+                                root.setInputState(true);
+                            }
+                        } else if (root.editingTaskId.length === 0) {
+                            todoFocusReleaseTimer.restart();
                         }
                     }
 
@@ -440,7 +460,6 @@ PaperCard {
                             visible: rowItem.isEditing
                             anchors.fill: parent
                             verticalAlignment: TextInput.AlignVCenter
-                            text: root.editingDraft
                             color: RetroTokens.textPrimary
                             selectionColor: RetroTokens.stickyYellow
                             selectedTextColor: RetroTokens.primary
@@ -448,7 +467,7 @@ PaperCard {
                             font.pixelSize: RetroTokens.textBodyMd
                             clip: true
 
-                            onTextChanged: {
+                            onTextEdited: {
                                 if (rowItem.isEditing) {
                                     root.editingDraft = text;
                                 }
@@ -494,6 +513,7 @@ PaperCard {
                                     } else {
                                         root.editingTaskId = rowItem.modelData.id;
                                         root.editingDraft = rowItem.modelData.title;
+                                        inlineEditor.text = rowItem.modelData.title;
                                         root.setInputState(true);
                                         Qt.callLater(function() {
                                             inlineEditor.forceActiveFocus();

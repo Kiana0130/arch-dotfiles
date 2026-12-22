@@ -28,6 +28,7 @@ Scope {
     property bool overlayVisible: false
     property bool visualExpanded: false
     property bool activeTabReady: false
+    property bool widgetsManagerOpen: false
     property string activeTab: "music"
     property var pinnedScreen: null
 
@@ -140,6 +141,7 @@ Scope {
 
     function collapse() {
         expandAnimTrigger.stop();
+        root.widgetsManagerOpen = false;
         if (!root.expanded && !root.overlayVisible) {
             return;
         }
@@ -161,12 +163,18 @@ Scope {
     }
 
     function openTabOnScreen(tabId, scr) {
+        root.widgetsManagerOpen = false;
         for (let i = 0; i < root.utilityTabs.length; i++) {
             if (root.utilityTabs[i].id === tabId) {
                 root.activeTab = tabId;
                 break;
             }
         }
+        root._openOnTarget(scr);
+    }
+
+    function openWidgetsManagerOnScreen(scr) {
+        root.widgetsManagerOpen = true;
         root._openOnTarget(scr);
     }
 
@@ -389,38 +397,66 @@ Scope {
                         // Circular retro vinyl / cover art medallion
                         Item {
                             id: artMedallion
-                            readonly property bool hasLoadedArt: MusicService.trackArtUrl.length > 0
-                                && artSourceImg.status === Image.Ready
+                            readonly property string artUrl: MusicService.trackArtUrl || ""
+                            property string _loadedCanvasUrl: ""
+                            property bool artReady: false
 
                             Layout.preferredWidth: 24
                             Layout.preferredHeight: 24
 
-                            onHasLoadedArtChanged: {
-                                if (artMedallion.hasLoadedArt) {
+                            function syncCanvasImage() {
+                                const nextUrl = artMedallion.artUrl;
+                                if (!artCanvas.available) {
+                                    artMedallion.artReady = false;
+                                    return;
+                                }
+                                if (artMedallion._loadedCanvasUrl.length > 0 && artMedallion._loadedCanvasUrl !== nextUrl) {
+                                    artCanvas.unloadImage(artMedallion._loadedCanvasUrl);
+                                    artMedallion._loadedCanvasUrl = "";
+                                }
+                                if (nextUrl.length === 0) {
+                                    artMedallion.artReady = false;
                                     artCanvas.requestPaint();
+                                    return;
+                                }
+                                artMedallion._loadedCanvasUrl = nextUrl;
+                                if (artCanvas.isImageLoaded(nextUrl)) {
+                                    artMedallion.artReady = true;
+                                    artCanvas.requestPaint();
+                                } else {
+                                    artMedallion.artReady = false;
+                                    artCanvas.loadImage(nextUrl);
                                 }
                             }
 
-                            // Square source image with PreserveAspectCrop; kept transparent so
-                            // Canvas paints the true circular-clipped medallion (compatible with
-                            // both QT_QUICK_BACKEND=software and GPU renderers, zero square corners).
-                            Image {
-                                id: artSourceImg
-                                width: 24
-                                height: 24
-                                opacity: 0.0
-                                source: MusicService.trackArtUrl
-                                fillMode: Image.PreserveAspectCrop
-                                sourceSize: Qt.size(96, 96)
-                                asynchronous: true
-                                cache: true
-                                onStatusChanged: artCanvas.requestPaint()
-                                onSourceChanged: artCanvas.requestPaint()
+                            onArtUrlChanged: artMedallion.syncCanvasImage()
+
+                            Component.onDestruction: {
+                                if (artMedallion._loadedCanvasUrl.length > 0 && artCanvas.available) {
+                                    artCanvas.unloadImage(artMedallion._loadedCanvasUrl);
+                                    artMedallion._loadedCanvasUrl = "";
+                                }
                             }
 
-                            // Fallback circular retro sunburst vinyl motif when artwork is absent/loading
+                            // Lightweight hidden aspect-ratio probe (used only to compute PreserveAspectCrop
+                            // ratio for 5-arg Canvas.drawImage; zero index-size mismatch possible).
+                            Image {
+                                id: artRatioProbe
+                                visible: false
+                                source: artMedallion.artUrl
+                                sourceSize: Qt.size(64, 64)
+                                asynchronous: true
+                                cache: true
+                                onStatusChanged: {
+                                    if (status === Image.Ready && artMedallion.artReady) {
+                                        artCanvas.requestPaint();
+                                    }
+                                }
+                            }
+
+                            // Fallback circular retro sunburst vinyl motif when artwork is absent/loading/failed
                             Rectangle {
-                                visible: !artMedallion.hasLoadedArt
+                                visible: !artMedallion.artReady
                                 anchors.fill: parent
                                 radius: width * 0.5
                                 color: RetroTokens.stickyYellow
@@ -444,16 +480,27 @@ Scope {
                                 }
                             }
 
-                            // True circular-clipped album artwork rendered event-driven on image load
+                            // True circular-clipped album artwork rendered via Canvas.loadImage
+                            // (100% compatible with QT_QUICK_BACKEND=software and GPU renderers, zero ShaderEffect).
                             Canvas {
                                 id: artCanvas
                                 anchors.fill: parent
-                                visible: artMedallion.hasLoadedArt
+                                visible: artMedallion.artReady
                                 antialiasing: true
 
                                 onAvailableChanged: {
-                                    if (available && artMedallion.hasLoadedArt) {
+                                    if (available) {
+                                        artMedallion.syncCanvasImage();
+                                    }
+                                }
+
+                                onImageLoaded: {
+                                    const url = artMedallion.artUrl;
+                                    if (url.length > 0 && isImageLoaded(url) && !isImageError(url)) {
+                                        artMedallion.artReady = true;
                                         requestPaint();
+                                    } else {
+                                        artMedallion.artReady = false;
                                     }
                                 }
 
@@ -463,7 +510,8 @@ Scope {
                                         return;
                                     }
                                     ctx.clearRect(0, 0, width, height);
-                                    if (!artMedallion.hasLoadedArt) {
+                                    const url = artMedallion.artUrl;
+                                    if (url.length === 0 || !isImageLoaded(url) || width <= 0 || height <= 0) {
                                         return;
                                     }
 
@@ -478,17 +526,23 @@ Scope {
                                     ctx.closePath();
                                     ctx.clip();
 
-                                    // Center-square PreserveAspectCrop from decoded source image
-                                    const iw = artSourceImg.implicitWidth;
-                                    const ih = artSourceImg.implicitHeight;
-                                    if (iw > 0 && ih > 0) {
-                                        const side = Math.min(iw, ih);
-                                        const sx = (iw - side) * 0.5;
-                                        const sy = (ih - side) * 0.5;
-                                        ctx.drawImage(artSourceImg, sx, sy, side, side, 0, 0, width, height);
+                                    // Aspect-preserving center crop using 5-arg drawImage(url, dx, dy, dw, dh)
+                                    // so it can never throw Context2D index size error regardless of image dimensions.
+                                    const iw = artRatioProbe.implicitWidth;
+                                    const ih = artRatioProbe.implicitHeight;
+                                    const ratio = (iw > 0 && ih > 0) ? (iw / ih) : 1.0;
+                                    let dw = width;
+                                    let dh = height;
+                                    if (ratio >= 1.0) {
+                                        dh = height;
+                                        dw = height * ratio;
                                     } else {
-                                        ctx.drawImage(artSourceImg, 0, 0, width, height);
+                                        dw = width;
+                                        dh = width / ratio;
                                     }
+                                    const dx = (width - dw) * 0.5;
+                                    const dy = (height - dh) * 0.5;
+                                    ctx.drawImage(url, dx, dy, dw, dh);
 
                                     ctx.restore();
                                 }
@@ -575,6 +629,56 @@ Scope {
                         hoverEnabled: true
                         cursorShape: Qt.PointingHandCursor
                         onClicked: root.toggleOnScreen(railWindow.screen)
+                    }
+                }
+
+                // Subtle Cozy Retro widget recovery chip (appears ONLY if widgets/dashboard are hidden)
+                PaperCard {
+                    id: recoverWidgetsChip
+                    visible: LayoutStore.hiddenWidgetCount > 0 || !LayoutStore.dashboardVisible
+                    readonly property bool hovered: recoverMouse.containsMouse
+
+                    anchors.left: centerPill.right
+                    anchors.leftMargin: 8
+                    anchors.verticalCenter: parent.verticalCenter
+                    implicitWidth: recoverRow.implicitWidth + 16
+                    implicitHeight: 32
+                    elevated: true
+                    cardColor: recoverWidgetsChip.hovered ? RetroTokens.mustard : RetroTokens.stickyCream
+                    borderColor: RetroTokens.primary
+                    borderWidth: RetroTokens.borderHairline
+                    cardRadius: 16
+                    contentPadding: 0
+
+                    RowLayout {
+                        id: recoverRow
+                        anchors.centerIn: parent
+                        spacing: 4
+
+                        Text {
+                            text: "󰕰"
+                            color: RetroTokens.primary
+                            font.family: RetroTokens.fontMono
+                            font.pixelSize: 12
+                        }
+
+                        Text {
+                            text: !LayoutStore.dashboardVisible
+                                ? "Widgets Off"
+                                : ("+" + LayoutStore.hiddenWidgetCount + " Hidden")
+                            color: RetroTokens.primary
+                            font.family: RetroTokens.fontLabel
+                            font.pixelSize: 10
+                            font.bold: true
+                        }
+                    }
+
+                    MouseArea {
+                        id: recoverMouse
+                        anchors.fill: parent
+                        hoverEnabled: true
+                        cursorShape: Qt.PointingHandCursor
+                        onClicked: root.openWidgetsManagerOnScreen(railWindow.screen)
                     }
                 }
 
@@ -741,6 +845,59 @@ Scope {
                                 }
                             }
 
+                            // Desktop Widgets Recovery & Layout Manager toggle button
+                            Rectangle {
+                                id: widgetsMgrBtn
+                                readonly property bool hovered: widgetsMgrMouse.containsMouse
+                                readonly property bool hasHidden: LayoutStore.hiddenWidgetCount > 0 || !LayoutStore.dashboardVisible
+
+                                implicitWidth: widgetsMgrRow.implicitWidth + 14
+                                implicitHeight: 24
+                                radius: RetroTokens.radiusSm
+                                color: (root.widgetsManagerOpen || widgetsMgrBtn.hasHidden)
+                                    ? RetroTokens.mustard
+                                    : (widgetsMgrBtn.hovered ? RetroTokens.surfaceContainerHigh : RetroTokens.surfaceContainer)
+                                border.width: RetroTokens.borderHairline
+                                border.color: (root.widgetsManagerOpen || widgetsMgrBtn.hasHidden || widgetsMgrBtn.hovered)
+                                    ? RetroTokens.primary
+                                    : RetroTokens.outlineVariant
+
+                                Behavior on color { ColorAnimation { duration: RetroTokens.durationState } }
+
+                                RowLayout {
+                                    id: widgetsMgrRow
+                                    anchors.centerIn: parent
+                                    spacing: 4
+
+                                    Text {
+                                        text: "󰕰"
+                                        color: (root.widgetsManagerOpen || widgetsMgrBtn.hasHidden) ? RetroTokens.primary : RetroTokens.textPrimary
+                                        font.family: RetroTokens.fontMono
+                                        font.pixelSize: 11
+                                    }
+
+                                    Text {
+                                        text: !LayoutStore.dashboardVisible
+                                            ? "Widgets (Off)"
+                                            : (LayoutStore.hiddenWidgetCount > 0
+                                                ? ("Widgets (" + LayoutStore.hiddenWidgetCount + " hidden)")
+                                                : "Widgets")
+                                        color: (root.widgetsManagerOpen || widgetsMgrBtn.hasHidden) ? RetroTokens.primary : RetroTokens.textPrimary
+                                        font.family: RetroTokens.fontLabel
+                                        font.pixelSize: RetroTokens.textLabelSm
+                                        font.bold: root.widgetsManagerOpen || widgetsMgrBtn.hasHidden
+                                    }
+                                }
+
+                                MouseArea {
+                                    id: widgetsMgrMouse
+                                    anchors.fill: parent
+                                    hoverEnabled: true
+                                    cursorShape: Qt.PointingHandCursor
+                                    onClicked: root.widgetsManagerOpen = !root.widgetsManagerOpen
+                                }
+                            }
+
                             Item { Layout.fillWidth: true }
 
                             // Header time readout (minute-precision, active only when open)
@@ -863,14 +1020,17 @@ Scope {
                                             anchors.fill: parent
                                             hoverEnabled: true
                                             cursorShape: Qt.PointingHandCursor
-                                            onClicked: root.activeTab = tabChip.modelData.id
+                                            onClicked: {
+                                                root.widgetsManagerOpen = false;
+                                                root.activeTab = tabChip.modelData.id;
+                                            }
                                         }
                                     }
                                 }
                             }
                         }
 
-                        // --- Active Tab Content Container (Strict Lazy Loading) ---
+                        // --- Active Tab Content Container (Strict Lazy Loading + Widgets Recovery) ---
                         // Only the active tab QML module is instantiated; switching tabs
                         // immediately unloads the previous utility module.
                         Rectangle {
@@ -885,8 +1045,220 @@ Scope {
                             Loader {
                                 id: activeTabLoader
                                 anchors.fill: parent
-                                active: root.expanded
-                                source: root.expanded ? Qt.resolvedUrl(root.currentTabSource()) : ""
+                                visible: !root.widgetsManagerOpen
+                                active: root.expanded && !root.widgetsManagerOpen
+                                source: (root.expanded && !root.widgetsManagerOpen)
+                                    ? Qt.resolvedUrl(root.currentTabSource())
+                                    : ""
+                            }
+
+                            // Cozy Retro Desktop Widgets Recovery & Layout Manager
+                            ColumnLayout {
+                                visible: root.widgetsManagerOpen
+                                anchors.fill: parent
+                                anchors.margins: RetroTokens.spaceMd
+                                spacing: RetroTokens.spaceSm
+
+                                RowLayout {
+                                    Layout.fillWidth: true
+                                    spacing: RetroTokens.spaceSm
+
+                                    ColumnLayout {
+                                        Layout.fillWidth: true
+                                        spacing: 1
+
+                                        Text {
+                                            text: "DESKTOP WIDGETS & LAYOUT"
+                                            color: RetroTokens.textPrimary
+                                            font.family: RetroTokens.fontHeadline
+                                            font.pixelSize: RetroTokens.textHeadlineSm
+                                            font.bold: true
+                                        }
+
+                                        Text {
+                                            text: "Hiding a widget preserves all notes, tasks, journal entries, and saved positions."
+                                            color: RetroTokens.textMuted
+                                            font.family: RetroTokens.fontBody
+                                            font.pixelSize: RetroTokens.textBodySm
+                                        }
+                                    }
+
+                                    // Global Layout Edit / Resize Mode toggle
+                                    Rectangle {
+                                        implicitWidth: editModeTxt.implicitWidth + 16
+                                        implicitHeight: 28
+                                        radius: RetroTokens.radiusSm
+                                        color: LayoutStore.editMode ? RetroTokens.mustard : RetroTokens.surfaceBright
+                                        border.width: RetroTokens.borderHairline
+                                        border.color: LayoutStore.editMode ? RetroTokens.primary : RetroTokens.outline
+
+                                        Text {
+                                            id: editModeTxt
+                                            anchors.centerIn: parent
+                                            text: LayoutStore.editMode ? "⤢ Resize Mode: ON" : "⤢ Resize Mode: OFF"
+                                            color: RetroTokens.primary
+                                            font.family: RetroTokens.fontLabel
+                                            font.pixelSize: RetroTokens.textLabelSm
+                                            font.bold: LayoutStore.editMode
+                                        }
+
+                                        MouseArea {
+                                            anchors.fill: parent
+                                            cursorShape: Qt.PointingHandCursor
+                                            onClicked: LayoutStore.toggleEditMode()
+                                        }
+                                    }
+
+                                    // Master Dashboard visibility toggle
+                                    Rectangle {
+                                        implicitWidth: dashVisTxt.implicitWidth + 16
+                                        implicitHeight: 28
+                                        radius: RetroTokens.radiusSm
+                                        color: LayoutStore.dashboardVisible ? RetroTokens.surfaceBright : RetroTokens.stickyYellow
+                                        border.width: RetroTokens.borderHairline
+                                        border.color: RetroTokens.primary
+
+                                        Text {
+                                            id: dashVisTxt
+                                            anchors.centerIn: parent
+                                            text: LayoutStore.dashboardVisible ? "Dashboard: Shown" : "Dashboard: Hidden"
+                                            color: RetroTokens.primary
+                                            font.family: RetroTokens.fontLabel
+                                            font.pixelSize: RetroTokens.textLabelSm
+                                            font.bold: !LayoutStore.dashboardVisible
+                                        }
+
+                                        MouseArea {
+                                            anchors.fill: parent
+                                            cursorShape: Qt.PointingHandCursor
+                                            onClicked: LayoutStore.toggleDashboardVisible()
+                                        }
+                                    }
+
+                                    // One-click Show All Widgets recovery
+                                    Rectangle {
+                                        implicitWidth: showAllTxt.implicitWidth + 16
+                                        implicitHeight: 28
+                                        radius: RetroTokens.radiusSm
+                                        color: RetroTokens.mustard
+                                        border.width: RetroTokens.borderHairline
+                                        border.color: RetroTokens.primary
+
+                                        Text {
+                                            id: showAllTxt
+                                            anchors.centerIn: parent
+                                            text: "Show All"
+                                            color: RetroTokens.primary
+                                            font.family: RetroTokens.fontLabel
+                                            font.pixelSize: RetroTokens.textLabelSm
+                                            font.bold: true
+                                        }
+
+                                        MouseArea {
+                                            anchors.fill: parent
+                                            cursorShape: Qt.PointingHandCursor
+                                            onClicked: LayoutStore.showAllWidgets()
+                                        }
+                                    }
+                                }
+
+                                GridLayout {
+                                    Layout.fillWidth: true
+                                    Layout.fillHeight: true
+                                    columns: 2
+                                    columnSpacing: RetroTokens.spaceSm
+                                    rowSpacing: RetroTokens.spaceSm
+
+                                    Repeater {
+                                        model: LayoutStore.widgetCatalog
+
+                                        delegate: Rectangle {
+                                            id: widgetRowCard
+                                            required property var modelData
+                                            readonly property bool isShown: LayoutStore.isWidgetVisible(modelData.id)
+                                            readonly property string monLabel: LayoutStore.widgetMonitorName(modelData.id)
+
+                                            Layout.fillWidth: true
+                                            Layout.preferredHeight: 54
+                                            radius: RetroTokens.radiusDefault
+                                            color: widgetRowCard.isShown ? RetroTokens.surfaceBright : RetroTokens.surfaceContainer
+                                            border.width: RetroTokens.borderHairline
+                                            border.color: widgetRowCard.isShown ? RetroTokens.outline : RetroTokens.terracotta
+
+                                            RowLayout {
+                                                anchors.fill: parent
+                                                anchors.leftMargin: 12
+                                                anchors.rightMargin: 10
+                                                spacing: RetroTokens.spaceSm
+
+                                                Rectangle {
+                                                    Layout.preferredWidth: 30
+                                                    Layout.preferredHeight: 30
+                                                    radius: 8
+                                                    color: widgetRowCard.isShown ? RetroTokens.stickyCream : RetroTokens.surfaceDim
+                                                    border.width: 1
+                                                    border.color: RetroTokens.outlineVariant
+
+                                                    Text {
+                                                        anchors.centerIn: parent
+                                                        text: widgetRowCard.modelData.glyph
+                                                        color: widgetRowCard.isShown ? RetroTokens.primary : RetroTokens.textMuted
+                                                        font.family: RetroTokens.fontMono
+                                                        font.pixelSize: 15
+                                                    }
+                                                }
+
+                                                ColumnLayout {
+                                                    Layout.fillWidth: true
+                                                    spacing: 1
+
+                                                    Text {
+                                                        text: widgetRowCard.modelData.title
+                                                        color: RetroTokens.textPrimary
+                                                        font.family: RetroTokens.fontBody
+                                                        font.pixelSize: RetroTokens.textBodyMd
+                                                        font.bold: true
+                                                        elide: Text.ElideRight
+                                                        Layout.fillWidth: true
+                                                    }
+
+                                                    Text {
+                                                        text: (widgetRowCard.isShown ? "Visible" : "Hidden")
+                                                            + (widgetRowCard.monLabel.length > 0 ? (" • " + widgetRowCard.monLabel) : "")
+                                                        color: widgetRowCard.isShown ? RetroTokens.olive : RetroTokens.terracotta
+                                                        font.family: RetroTokens.fontMono
+                                                        font.pixelSize: 10
+                                                    }
+                                                }
+
+                                                Rectangle {
+                                                    implicitWidth: toggleWdgTxt.implicitWidth + 16
+                                                    implicitHeight: 26
+                                                    radius: RetroTokens.radiusSm
+                                                    color: widgetRowCard.isShown ? RetroTokens.surfaceContainer : RetroTokens.mustard
+                                                    border.width: RetroTokens.borderHairline
+                                                    border.color: RetroTokens.primary
+
+                                                    Text {
+                                                        id: toggleWdgTxt
+                                                        anchors.centerIn: parent
+                                                        text: widgetRowCard.isShown ? "Hide" : "Restore"
+                                                        color: RetroTokens.primary
+                                                        font.family: RetroTokens.fontLabel
+                                                        font.pixelSize: RetroTokens.textLabelSm
+                                                        font.bold: !widgetRowCard.isShown
+                                                    }
+
+                                                    MouseArea {
+                                                        anchors.fill: parent
+                                                        cursorShape: Qt.PointingHandCursor
+                                                        onClicked: LayoutStore.toggleWidgetVisible(widgetRowCard.modelData.id)
+                                                    }
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
                             }
 
                             Connections {

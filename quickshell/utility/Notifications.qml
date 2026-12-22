@@ -267,6 +267,15 @@ Item {
                                         text = "";
                                     }
                                 }
+                                Keys.onEnterPressed: {
+                                    if (NotificationService.sendReply(liveCard.modelData, text)) {
+                                        text = "";
+                                    }
+                                }
+                                Keys.onEscapePressed: function(event) {
+                                    replyInput.focus = false;
+                                    event.accepted = true;
+                                }
 
                                 Text {
                                     anchors.fill: parent

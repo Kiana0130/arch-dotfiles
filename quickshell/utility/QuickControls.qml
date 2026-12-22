@@ -640,7 +640,11 @@ Item {
                                         font.pixelSize: 11
                                         clip: true
                                         Keys.onReturnPressed: root.submitWifiPassword()
-                                        Keys.onEscapePressed: root.cancelWifiPassword()
+                                        Keys.onEnterPressed: root.submitWifiPassword()
+                                        Keys.onEscapePressed: function(event) {
+                                            root.cancelWifiPassword();
+                                            event.accepted = true;
+                                        }
                                     }
                                 }
 

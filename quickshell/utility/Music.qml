@@ -1033,6 +1033,15 @@ Item {
                                 text = "";
                             }
                         }
+                        Keys.onEnterPressed: {
+                            if (EqualizerStore.saveCustomPreset(text)) {
+                                text = "";
+                            }
+                        }
+                        Keys.onEscapePressed: function(event) {
+                            customPresetInput.focus = false;
+                            event.accepted = true;
+                        }
 
                         Text {
                             anchors.fill: parent

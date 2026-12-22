@@ -35,4 +35,4 @@ networkmanager                # [extra] Network management backend for Quick Con
 bluez                         # [extra] Bluetooth stack daemon for Quick Controls (native BlueZ API)
 
 # --- Phase 6: Dynamic Theme ---
-matugen                       # [extra] Material You palette generator (dark theme accents)
+matugen                       # [extra] Material You palette generator (Cozy Retro dynamic accents)

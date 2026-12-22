@@ -1,231 +1,488 @@
 # arch-dotfiles
 
-Custom Arch Linux desktop configuration built from scratch around one principle:
+**Cozy Retro Planner** — a custom, minimalist Arch Linux desktop built from scratch around one guiding principle:
 
-**One compositor, one shell, one ecosystem.**
+> **One compositor, one shell, one ecosystem.**
 
-- **Compositor:** Hyprland `0.57.0+` (canonical Lua configuration)
-- **Shell:** Quickshell `0.3.2+` (`QML/Qt6`) — integrated Productivity Dashboard (`WlrLayer.Bottom`) + Dynamic Island Utility Center (`WlrLayer.Top`)
-- **Theme:** Matugen `4.2.0+` dark-base dynamic accents generated from wallpaper
-- **Wallpaper Backend:** Single backend (`awww 0.12.1`) via `scripts/set-wallpaper.sh`
-- **Deployment:** GNU Stow (single source of truth via relative symlinks)
-- **Default terminal:** `foot`
+Warm ivory stationery cards, walnut ink typography, a floating top rail, a lazy-loaded Dynamic Island Utility Center, multi-monitor wallpaper theming, and an integrated desktop productivity planner — engineered natively on **Hyprland (Lua)** and **Quickshell (Qt6/QML)** with zero duplicate desktop daemons and low idle resource usage.
 
-> **Current status:** Phases 2–7 implemented and audited. Deployment to `~/.config/` via GNU Stow is **opt-in** and never performed automatically; existing desktop configurations and legacy daemons are left untouched until you explicitly migrate.
+[![Arch Linux](https://img.shields.io/badge/OS-Arch%20Linux-1793D1?style=flat-square&logo=archlinux&logoColor=white)](https://archlinux.org/)
+[![Hyprland](https://img.shields.io/badge/Hyprland-0.57.0%20Lua-58E1FF?style=flat-square)](https://hyprland.org/)
+[![Quickshell](https://img.shields.io/badge/Quickshell-0.3.2%20(Qt6%2FQML)-C88A4B?style=flat-square)](https://quickshell.outfoxxed.me/)
+[![Matugen](https://img.shields.io/badge/Matugen-4.2.0-E2AE46?style=flat-square)](https://github.com/InioX/matugen)
+[![awww](https://img.shields.io/badge/Wallpaper-awww%200.12.1-5C6B3C?style=flat-square)](https://codeberg.org/LGFae/awww)
+[![GNU Stow](https://img.shields.io/badge/Deploy-GNU%20Stow-322011?style=flat-square)](https://www.gnu.org/software/stow/)
+
+![Desktop Overview](docs/assets/screenshots/desktop-overview.png)
 
 ---
 
-## Target & Verified Environment
+## Table of Contents
 
-| Item | Verified Baseline |
-|---|---|
-| OS / Kernel | Arch Linux, Linux `7.2.11-arch1-1` |
-| CPU / GPU | AMD Ryzen 5 5500U with Radeon Graphics (Mesa `1:26.2.6-1`) |
-| RAM (`free -h`) | `7.1 GiB` usable RAM |
-| Session / Monitors | Wayland, tested on dual 1920×1080@60Hz (`eDP-1` + `DP-1`, scale `1`) |
-| Compositor | Hyprland `0.57.0` (Lua configuration) |
-| Shell / Qt | Quickshell `0.3.2`, `qt6-base 6.12.0-3` |
-| Theme / Wallpaper | Matugen `4.2.0`, `awww 0.12.1` |
-| Deployment | GNU Stow (`stow`, official `extra` repo) |
+- [Screenshots](#screenshots)
+- [Features](#features)
+- [Requirements](#requirements)
+- [Installation Guide](#installation-guide)
+- [`install.sh` Usage Reference](#installsh-usage-reference)
+- [User Guide](#user-guide)
+- [Keyboard Shortcuts](#keyboard-shortcuts)
+- [Customization](#customization)
+- [Performance & Software Rendering](#performance--software-rendering)
+- [Troubleshooting](#troubleshooting)
+- [Uninstallation & Backup](#uninstallation--backup)
+- [Project Structure](#project-structure)
+- [License & Credits](#license--credits)
+
+---
+
+## Screenshots
+
+### Desktop Overview
+Cozy Retro Planner dashboard (`WlrLayer.Bottom`) paired with the per-monitor 48 px Floating Top Rail (`WlrLayer.Top`, `exclusiveZone: 48`) so application tabs stay unobstructed.
+
+![Desktop Overview](docs/assets/screenshots/desktop-overview.png)
+
+### Productivity Planner Widgets
+Close-up of the Flip Clock, Circular Pomodoro, Open Book Daily Journal, Calendar & Agenda, Today's To-Do, Sticky Notes Cluster, and Daily Progress cards.
+
+![Planner Widgets](docs/assets/screenshots/planner-widgets.png)
+
+### Dynamic Island (Collapsed & Expanded)
+Top-center capsule with a software-renderer-safe circular album artwork medallion (`Canvas`), expanding cleanly below the Top Rail into the Music Player, 10-band EQ, and CAVA spectrum bar.
+
+![Dynamic Island](docs/assets/screenshots/dynamic-island.png)
+
+### Utility Center Modules
+Eight strictly lazy-loaded utilities inside a single overlay (shown here: Music, Application Search, Task Manager with `/proc` sparklines, and Screen Time analytics).
+
+![Utility Center](docs/assets/screenshots/utility-center.png)
+
+### Widget Management, Resize Mode & Recovery
+Persistent Resize Mode (`−` / `+` step buttons, `⤢` toggle, unclipped `22×22` corner grips) and the Top Rail `+1 Hidden` recovery pill for restoring accidentally closed widgets.
+
+![Widget Management](docs/assets/screenshots/widget-management.png)
+
+### Multi-Monitor Wallpapers & Dynamic Theme
+Per-monitor wallpaper assignment (`eDP-1`, `DP-1`, or `All`) backed by `awww 0.12.1`, bundled 1920×1080 Cozy Retro wallpapers, and live Matugen `4.2.0` palette harmonization.
+
+![Cozy Wallpapers](docs/assets/screenshots/cozy-wallpapers.png)
 
 ---
 
 ## Features
 
-### 1. Productivity Dashboard (`quickshell/dashboard/`, `WlrLayer.Bottom`)
-Every widget wraps `WidgetContainer.qml` (free placement, drag/resize in Edit mode, lock/unlock, show/hide, monitor-aware clamping via `LayoutStore.qml`, keyboard focus `None` by default and `OnDemand` only while editing):
+### Desktop Environment
+- **Canonical Hyprland 0.57.0 Lua Configuration** — Modular setup under `hyprland/modules/` (`environment`, `monitors`, `input`, `animations`, `window-rules`, `keybinds`, `autostart`, `theme`).
+- **Floating Top Rail** — Transparent 48 px per-monitor panel reserving an `exclusiveZone` of 48 px so maximized or tiled application tabs are never covered.
+- **Workspace Indicator (1–5)** — Event-driven Hyprland IPC capsule showing active, occupied, empty, and cross-monitor states with direct Lua mouse click (`hl.dsp.focus`) and scroll-wheel workspace cycling.
+- **Dynamic Island** — Compact status/music pill with circular album artwork (and Cozy Retro vinyl fallback) that expands on click or IPC and closes on `Escape` or outside click (`HyprlandFocusGrab`).
+- **Focus-Follows-Mouse** — Tuned for consistent Arch/Hyprland pointer focus across tiled windows, floating windows, and dual monitors (`follow_mouse = 1`, `mouse_refocus = true`, `float_switch_override_focus = 2`, `focus_on_close = 0`, `misc.mouse_move_focuses_monitor = true`, `layers.layers_hog_keyboard_focus = false`).
+- **Multi-Monitor Aware** — Independent Top Rail per screen, cursor-monitor Dynamic Island targeting, per-widget monitor switching (`⇄`), and independent wallpaper assignment for `DP-1` and `eDP-1`.
 
-- **Clock (`Clock.qml`)** — Native `SystemClock`, minute precision by default (optional `:ss` and 12h/24h toggles), disabled when hidden.
-- **Todo (`Todo.qml`)** — Add, check, inline edit, delete, `Today`/`Any` date toggle, empty state, corrupt-file backup, atomic JSON (`todo.json`).
-- **Daily Progress (`Progress.qml`)** — Reactive daily completion ratio directly from `TodoStore` (today's tasks + active/today-completed undated tasks; zero polling, division-by-zero safe).
-- **Sticky Notes (`StickyNotes.qml`)** — Multi-note tabs, color tags, debounced local autosave (`notes.json`), empty state.
-- **Pomodoro (`Pomodoro.qml`)** — Focus / Short Break / Long Break, monotonic `ElapsedTimer` (drift-free), cross-restart persistence (`pomodoro.json`), `notify-send` completion alerts, zero idle timer when stopped.
-- **Daily Journal (`Journal.qml`)** — Per-date local files (`journal/YYYY-MM-DD.json`), date navigation, optional mood tag, debounced autosave, private (never logged).
-- **Calendar & Agenda (`Calendar.qml`)** — Monthly grid, date selection, cached Google Calendar read-only ICS agenda (`agenda.json`), clear status distinguishing `Synced` vs `Offline (cached)` vs `Not configured`.
+### Productivity Dashboard (`WlrLayer.Bottom`)
+- **Flip Clock** — Split-flap mechanical clock with native `SystemClock`, minute precision by default (optional `:ss` seconds, `12H`/`24H`, and timezone persistence).
+- **Circular Pomodoro** — Focus, Short Break, and Long Break modes with monotonic drift-free `ElapsedTimer`, session counter, cross-restart state persistence, and `notify-send` alerts (zero idle timer when stopped).
+- **Sticky Notes Cluster** — Multi-note tilted paper cards backed by a stable `ListModel` (preserves input focus and cursor across multi-character typing), color tag cycling, and debounced 600 ms local autosave (`notes.json`).
+- **Open Book Daily Journal** — Two-page ruled notebook spread with date navigation, mood picker, and per-day local JSON entries (`journal/YYYY-MM-DD.json`, never logged).
+- **Today's To-Do** — Inline add, checkbox completion, inline edit, delete, and `Today`/`Any` due toggle stored atomically in `todo.json`.
+- **Daily Progress** — Reactive completion indicator synced directly to `TodoStore` with zero polling.
+- **Calendar & Agenda** — Monthly grid, date selector, and optional read-only Google Calendar ICS cache (`agenda.json`) that stays readable offline without ever logging private URLs.
 
-### 2. Dynamic Island Utility Center (`quickshell/utility/`, `WlrLayer.Top`)
-Compact top-center pill that expands on click or IPC and closes on `Escape` or outside click (`HyprlandFocusGrab`, no fullscreen input blocker). All 8 utility UIs are strictly lazy-loaded (unloaded when collapsed or when switching tabs):
+### Widget Management
+- **Smooth Drag & Move** — Full-width top header drag strip (plus card frame margins and full top leather edge on Journal) using frame-paced commits (`28 ms` cadence) to avoid Wayland margin feedback jitter or flicker.
+- **Consistent Resize Controls & Resize Mode** — Toggle Resize Mode per widget (`⤢`), globally (`Super + Shift + D`), or from the Utility Center `Widgets` panel for persistent `−` / `+` step buttons and a `22×22` unclipped inside-corner drag grip.
+- **Widget Visibility & Safe Hide** — Clicking `×` hides a widget without deleting any notes, tasks, journal entries, or saved geometry.
+- **Widget Recovery** — Hidden widgets immediately surface a `+N Hidden` recovery pill on the Top Rail and can be restored individually or all at once via the Utility Center `Widgets` manager (or `quickshell ipc call dashboard showAll`) without creating duplicate instances.
+- **Persistent Layout** — Per-widget monitor, position, size, and visibility are stored atomically in `widgets.json` and clamped below the 48 px Top Rail.
 
-- **Music (`Music.qml`)** — Native `Quickshell.Services.Mpris` playback controls + lightweight collapsed-pill playing indicator.
-- **Search (`Search.qml`)** — Native `DesktopEntries` `.desktop` app launcher + debounced, cancellable on-demand user file search (`scripts/search-files.py`, no background indexing daemon).
-- **File Shelf (`FileShelf.qml`)** — Path/folder reference shelf (`file-shelf.json`, never copies file contents), missing-path indicator, safe `xdg-open` / `wl-copy`.
-- **Wallpapers (`Wallpapers.qml`)** — Virtualized thumbnail grid (`sourceSize: 192x108`, `cacheBuffer: 0`) integrated with `scripts/set-wallpaper.sh`.
-- **Task Manager (`TaskManager.qml`)** — Direct `/proc` delta CPU% & RAM reader (`scripts/proc-snapshot.py --stream --interval 2.0`, zero `ps` subprocesses), starts ONLY when open and exits immediately on tab close; safe `SIGTERM` + confirmed `SIGKILL` with PID `starttime` verification (`scripts/proc-kill.py`).
-- **Screen Time (`ScreenTime.qml`)** — Event-driven Hyprland IPC (`Hyprland.rawEvent`), stores `appClass` + duration only (never window titles), ignores lockscreens (`hyprlock`), protects against suspend gaps, daily rotation (`screen-time/YYYY-MM-DD.json`) with 8s write debounce.
-- **Notifications (`Notifications.qml`)** — Single integrated `Quickshell.Services.Notifications.NotificationServer` (urgency, actions, inline reply, DND, bounded 50-item history in `notifications-history.json`, never logs body).
-- **Quick Controls (`QuickControls.qml`)** — Native `Pipewire` (volume/mute, `wpctl` fallback), native `Networking` (Wi-Fi), native `Bluetooth` (BlueZ), and on-demand `brightnessctl` (zero polling).
+### Utility Center (8 Lazy-Loaded Modules)
+All modules load strictly on demand via QML `Loader` and unload immediately when collapsed or switching tabs:
+- **Music & 10-Band Equalizer** — Native MPRIS playback controls, seekable progress bar, live CAVA audio spectrum visualizer, and real 10-band PipeWire/EasyEffects equalizer with built-in and custom presets.
+- **Application & File Search** — Native `.desktop` app launcher with real application icons, keyboard navigation, local recency ranking, and debounced on-demand file search (`scripts/search-files.py`).
+- **File Shelf** — Quick-access pin board for favorite files/folders (`file-shelf.json`, stores paths only), missing-path badges, `xdg-open`, and `wl-copy`.
+- **Task Manager** — On-demand `/proc` CPU/RAM history charts, per-process sparklines, sort/filter, and verified PID+`starttime` `SIGTERM`/`SIGKILL` confirmation (`scripts/proc-snapshot.py`, `scripts/proc-kill.py`).
+- **Screen Time** — Event-driven Hyprland active-app tracker (`appClass` + duration only, never window titles) with 7-day bar chart, donut breakdown, and daily comparison (`scripts/screen-time-history.py`).
+- **Wallpaper Manager** — Multi-monitor output selector (`eDP-1`, `DP-1`, `All`), live per-monitor previews, bundled Cozy Retro assets, and virtualized thumbnail grid (`cacheBuffer: 0`).
+- **Notifications** — Integrated `NotificationServer` with app grouping, actions, inline reply, Do Not Disturb, and bounded 50-item history (`notifications-history.json`, bodies never logged).
+- **Quick Controls** — Native PipeWire volume/mute, brightness (`brightnessctl`), UPower battery readout, NetworkManager Wi-Fi list/scan/connect/disconnect with masked transient password entry, and BlueZ paired/discovered device management.
 
-### 3. Dynamic Dark Theme (`matugen/` + `scripts/set-wallpaper.sh`)
-- Matugen `4.2.0` always generates a readable dark base palette with wallpaper-derived accents into `${XDG_CACHE_HOME:-$HOME/.cache}/arch-dotfiles/theme/{colors.json,hyprland-colors.lua}`.
-- `scripts/set-wallpaper.sh` validates image magic headers, uses `flock` against concurrent runs, deduplicates via SHA-256 hash, stages & validates outputs before atomic `mv -f`, preserves the previous valid theme on failure, updates Hyprland borders via one `hyprctl --batch` call, and hot-reloads Quickshell `Theme.qml` without restarting the shell.
+### Dynamic Theme
+- **Matugen 4.2.0 Integration** — Automatically extracts wallpaper tones into XDG cache (`colors.json` and `hyprland-colors.lua`) with SHA-256 deduplication, `flock` concurrency protection, atomic staging/rename, and automatic fallback preservation on failure.
+- **Readability-Safe Cozy Retro Harmony** — `RetroTokens.qml` harmonizes live Matugen tones with calibrated blend weights so warm ivory paper cards, deep espresso ink, and Flip Clock digits keep crisp legibility across light, dark, or saturated wallpapers.
+- **Multi-Monitor Wallpaper Persistence** — `scripts/set-wallpaper.sh` applies wallpapers per output (`awww img -o <OUTPUT>`) and persists assignments; `scripts/restore-wallpapers.sh` restores each monitor independently on startup.
+- **Software Rendering Compatible** — Zero GPU blur shaders (`PaperCard` stepped shadows + `Canvas` circular clipping), tested cleanly under `QT_QUICK_BACKEND=software`.
 
 ---
 
-## Repository Structure
+## Requirements
 
-```text
-arch-dotfiles/
-├── README.md
-├── .gitignore
-├── install.sh                    # Safe dry-run / backup / Stow installer
-├── docs/prompts/                 # Master specification & Phase 2–7 prompts
-├── hyprland/                     # Canonical Hyprland 0.57+ Lua config
-│   ├── hyprland.lua
-│   └── modules/                  # environment, monitors, input, animations, window-rules, keybinds, autostart, theme
-├── quickshell/                   # Canonical Quickshell 0.3.2 shell
-│   ├── shell.qml
-│   ├── dashboard/                # DashboardCore, WidgetContainer, 7 productivity widgets
-│   ├── utility/                  # Island + 8 lazy-loaded utilities
-│   ├── services/                 # Singletons (Layout, Todo, Notes, Journal, Pomodoro, Calendar, Music, FileShelf, ScreenTime, Notifications)
-│   └── themes/                   # Theme.qml (Matugen watcher + dark fallback)
-├── matugen/                      # Matugen 4.2.0 config & templates
-│   ├── config.toml
-│   └── templates/                # quickshell-colors.json, hyprland-colors.lua
-├── scripts/                      # On-demand & scheduled helpers (no custom daemons)
-│   ├── set-wallpaper.sh
-│   ├── sync-gcal.py
-│   ├── calendar-url.example
-│   ├── search-files.py
-│   ├── list-wallpapers.py
-│   ├── proc-snapshot.py
-│   ├── proc-kill.py
-│   └── systemd/                  # arch-dotfiles-gcal-sync.{service,timer}
-├── packages/                     # Official repo manifests (base, desktop, optional)
-└── stow/                         # Deployment layer ONLY (relative symlinks, no duplicates)
+Packages are **never installed automatically**. Review the manifests under [`packages/`](packages/) before installing with `pacman`.
+
+### Required Packages
+
+| Category | Packages | Manifest | Purpose |
+|---|---|---|---|
+| Base tooling | `git`, `stow`, `lua`, `bash`, `foot` | [`packages/base.txt`](packages/base.txt) | Deployment, script helpers, default terminal |
+| Compositor & portals | `hyprland` (`0.57.0+`), `xdg-desktop-portal-hyprland`, `xdg-desktop-portal-gtk`, `hyprpolkitagent` | [`packages/desktop.txt`](packages/desktop.txt) | Wayland compositor (Lua API), portals, polkit |
+| Shell & Qt6 | `quickshell` (`0.3.2+`), `qt6-wayland`, `qt6-declarative`, `qt6-svg` | [`packages/desktop.txt`](packages/desktop.txt) | Unified QML shell runtime |
+| Audio, backlight & fonts | `pipewire`, `wireplumber`, `brightnessctl`, `ttf-jetbrains-mono-nerd`, `noto-fonts`, `noto-fonts-emoji` | [`packages/desktop.txt`](packages/desktop.txt) | Volume/audio, brightness, typography & Nerd glyphs |
+| Connectivity & theming | `networkmanager`, `bluez`, `matugen` (`4.2.0+`) | [`packages/desktop.txt`](packages/desktop.txt) | Wi-Fi, Bluetooth, dynamic theme generation |
+
+> **Intentionally excluded:** `waybar`, `swaync`, `dunst`, `mako`, `hyprpaper`, `swww`, `swaybg` — replaced by Quickshell and `awww` to prevent duplicate daemons.
+
+### Optional Feature Dependencies ([`packages/optional.txt`](packages/optional.txt))
+
+Features degrade gracefully when optional packages are absent, but require them for full functionality:
+
+| Feature | Packages Required |
+|---|---|
+| Multi-monitor wallpaper switching & restore | `awww` (`0.12.1+`) |
+| Real 10-band audio equalizer | `easyeffects` |
+| Live Music audio spectrum visualizer | `cava` |
+| Google Calendar ICS sync & recurrence | `python`, `python-icalendar`, `python-dateutil` |
+| Pomodoro completion notifications | `libnotify` (`notify-send`) |
+| Screenshots & clipboard copy | `grim`, `slurp`, `wl-clipboard` (`wl-copy`) |
+| Media key CLI & screen locking | `playerctl`, `hyprlock`, `hypridle` |
+| Optional CLI / linting tools | `bluez-utils`, `luacheck`, `stylua`, `jq`, `btop` |
+
+### Tested Runtime Baseline
+- **OS:** Arch Linux (`Linux 7.2.11-arch1-1`)
+- **Hardware:** AMD Ryzen 5 5500U, Radeon iGPU (`Mesa 26.2`), 7.1 GiB RAM, dual 1920×1080@60 Hz (`eDP-1` + `DP-1`)
+- **Stack:** Hyprland `0.57.0`, Quickshell `0.3.2`, Qt `6.12.0`, Matugen `4.2.0`, `awww 0.12.1`
+- **Renderer:** `QT_QUICK_BACKEND=software` scoped strictly to Quickshell via `autostart.lua`
+
+---
+
+## Installation Guide
+
+`install.sh` resolves all paths relative to the cloned repository directory (works from any path, not tied to any specific home directory).
+
+### 1. Clone the repository
+```bash
+git clone <repository-url>
+cd arch-dotfiles
 ```
 
+### 2. Inspect dependencies (read-only)
+```bash
+./install.sh --check-deps
+```
+Install any missing core packages (and desired optional packages) from [`packages/`](packages/) using `pacman` before deploying.
+
+### 3. Run a dry-run first (default mode, read-only)
+```bash
+./install.sh
+```
+Dry-run verifies repository integrity, checks GNU Stow and core binaries, inspects `~/.config/{hypr,quickshell,matugen}` for existing conflicts, and runs `stow --simulate` without modifying any file.
+
+### 4. Back up conflicts and deploy with GNU Stow
+If you already have `~/.config/hypr`, `~/.config/quickshell`, or `~/.config/matugen`, back up **only** the conflicting targets and deploy in one safe flow:
+```bash
+./install.sh --backup-conflicts --install all
+```
+- `--backup-conflicts` moves only conflicting targets into `${XDG_STATE_HOME:-$HOME/.local/state}/arch-dotfiles/backups/<YYYYMMDD-HHMMSS>/` while preserving directory structure.
+- `--install` uses `stow --restow` (never `stow --adopt`) to create relative symlinks:
+  - `~/.config/hypr` → `<repo>/stow/hyprland/.config/hypr` → `<repo>/hyprland`
+  - `~/.config/quickshell` → `<repo>/stow/quickshell/.config/quickshell` → `<repo>/quickshell`
+  - `~/.config/matugen` → `<repo>/stow/matugen/.config/matugen` → `<repo>/matugen`
+
+### 5. Verify symlinks and configuration syntax
+```bash
+ls -la ~/.config/hypr ~/.config/quickshell ~/.config/matugen
+Hyprland --verify-config -c ~/.config/hypr/hyprland.lua
+```
+
+### 6. Reload / start desktop components (manual step)
+`install.sh` never restarts your active desktop session automatically. When ready:
+```bash
+# Stop any legacy bar/notification daemons if running (optional)
+# systemctl --user disable --now waybar.service swaync.service
+
+# Reload Hyprland
+hyprctl reload
+
+# Start (or cleanly restart) Quickshell with the recommended software renderer
+pkill -x quickshell 2>/dev/null || true
+systemd-run --user --collect --quiet --unit=arch-dotfiles-quickshell \
+  --setenv=QT_QUICK_BACKEND=software \
+  --setenv=QT_LOGGING_RULES=qt.qpa.wayland.textinput=false \
+  quickshell -n
+```
+
+### 7. Apply initial Cozy Retro wallpapers (optional)
+```bash
+./scripts/set-wallpaper.sh --output DP-1 ./quickshell/assets/cozy-retro/komorebi-parchment-desk.png
+./scripts/set-wallpaper.sh --output eDP-1 ./quickshell/assets/cozy-retro/komorebi-reading-nook.png
+```
+*(Or pick monitors and wallpapers visually from **Dynamic Island → Wallpapers**.)*
+
 ---
 
-## Dependencies & Reasons
+## `install.sh` Usage Reference
 
-No packages are installed automatically. Review manifests in `packages/`:
+| Flag / Argument | Default | Effect on System | Notes & Safety |
+|---|---|---|---|
+| *(no flags)* / `--dry-run` | **Default** | **None (read-only)** | Checks dependencies, symlinks, conflicts, and runs `stow --simulate`. |
+| `--check-deps` | Off | **None (read-only)** | Audits required and optional runtime binaries in `PATH`. |
+| `--backup-conflicts` | Off | Moves **only** conflicting `~/.config/<target>` entries to timestamped backup | Can be run alone (`backup-only`) or combined with `--install`. Never deletes data. |
+| `--install` | Off | Creates/refreshes GNU Stow symlinks under `~/.config/` | Refuses to run if unresolved conflicts remain or if `stow` is missing. Idempotent. |
+| `--uninstall` | Off | Runs `stow --delete` for symlinks belonging to this repo | Never touches `~/.local/share/arch-dotfiles/` or backups. |
+| `-h`, `--help` | Off | Prints usage help and exits | Matches this README reference. |
+| `hyprland` / `quickshell` / `matugen` / `all` | `all` | Selects which Stow package(s) to target | Combine freely, e.g. `./install.sh --install hyprland quickshell`. |
 
-- [`packages/base.txt`](packages/base.txt) — `git`, `stow`, `lua`, `bash`, `foot` (core tooling & default terminal).
-- [`packages/desktop.txt`](packages/desktop.txt) — `hyprland`, `xdg-desktop-portal-hyprland`, `xdg-desktop-portal-gtk`, `hyprpolkitagent`, `pipewire`, `wireplumber`, `brightnessctl`, fonts, `quickshell`, `qt6-wayland`, `qt6-declarative`, `qt6-svg`, `networkmanager`, `bluez`, `matugen`. Intentionally excludes `waybar`, `swaync`, `dunst`, and `mako` to prevent duplicate daemons.
-- [`packages/optional.txt`](packages/optional.txt) — `python`, `python-icalendar`, `python-dateutil`, `libnotify` (Phase 4 calendar sync & Pomodoro alerts), `awww` (Phase 6 single wallpaper backend), `playerctl`, `bluez-utils`, `wl-clipboard`, `hyprlock`, `hypridle`, `grim`, `slurp`, `luacheck`, `btop`.
+**Hard safety limits built into `install.sh`:**
+- Refuses to run as `root` / `sudo`.
+- Never calls `pacman`, `yay`, or `stow --adopt`.
+- Refuses destructive modes if `XDG_CONFIG_HOME` does not match `~/.config` (since Stow targets `.config/`).
+- Includes an `ERR` trap that reports any failure line and preserves already-created backups.
 
 ---
 
-## Local Data, Privacy & Backup / Restore
+## User Guide
 
-All personal data, secrets, caches, and generated themes live **outside** this repository:
+### Desktop & Widgets
+- **Show / Hide Dashboard:** Press `Super + D` (or `Super + S`), or toggle **Dashboard** inside the Utility Center `Widgets` panel.
+- **Move / Drag Widgets:** Grab anywhere along the widget's **top header strip** (marked with `⋮⋮`), card padding border, or the top leather edge of the Daily Journal and drag smoothly. Positions save automatically on release.
+- **Move Widget to Another Monitor:** Hover the widget and click `⇄ <monitor>` in its header bar.
+- **Lock / Unlock a Widget:** Click the lock icon (`󰌿` / `󰌾`) in the widget header to prevent accidental dragging or resizing.
+- **Enter Resize Mode:** Click `⤢` on a single widget, press `Super + Shift + D` for global Resize Mode, or toggle **Resize Mode** in Utility Center → `Widgets`.
+- **Resize Widgets:** In Resize Mode, click **`−`** / **`+`** for crisp incremental resizing or drag the `22×22` bottom-right corner grip (`⤡`). Minimum/maximum bounds and screen edges are enforced automatically, and sizes persist across restarts.
+- **Hide & Recover Widgets:** Click `×` to hide a widget (all data remains intact). To bring it back, click the **`+N Hidden`** pill next to Dynamic Island on the Top Rail or open **Dynamic Island → `Widgets`** and click **Restore** or **Show All**.
 
-| Category | XDG Location | Files |
+### Dynamic Island & Utility Center
+- **Open / Close:** Click the center Dynamic Island pill or press `Super + A`. Close with `Escape`, clicking outside the panel, or clicking **Collapse**.
+- **Switch Utilities:** Click any tab in the 4×2 grid, use `Ctrl + Tab` / `Ctrl + Shift + Tab`, `Alt + Left/Right`, `Ctrl + 1`–`8`, or open a specific tab directly via Hyprland shortcuts (`Super + Space` for Search, `Super + M` for Music, etc.).
+
+### Wallpaper & Dynamic Theme
+- **Per-Monitor Assignment:** Open **Dynamic Island → Wallpapers**, click `eDP-1`, `DP-1`, or `All`, select a wallpaper (bundled Cozy Retro assets or your own), and click **Apply** (or double-click a tile).
+- **Matugen Hot Reload:** Applying a wallpaper automatically runs Matugen `4.2.0`, updates Hyprland window borders via `hyprctl --batch`, and reloads `Theme.qml` / `RetroTokens.qml` live without restarting Quickshell.
+- **Startup Restoration:** `hyprland/modules/autostart.lua` invokes `scripts/restore-wallpapers.sh` once on session start to restore each monitor's saved wallpaper via `awww`.
+
+### Productivity Suite
+- **Sticky Notes:** Click `+` to pin a note, click any card to edit Title or Body inline (multi-character typing with 600 ms debounced autosave), click the colored dot to cycle paper tint, or click `Done` / `Esc` to finish.
+- **Daily Journal:** Use `‹` / `›` or `Today` to switch dates, pick a mood chip, and click either notebook page to write; entries autosave per date.
+- **Today's To-Do:** Click `Add a task...`, toggle `Today` / `Any`, press `Enter` (or `+`) to add, click checkboxes to complete, hover rows for inline edit (`✎`) or delete (`×`). Daily Progress updates reactively.
+- **Pomodoro:** Select `Focus`, `Short`, or `Long`, adjust minutes if needed, and use `START` / `PAUSE` / `RESET`.
+- **Calendar & Agenda (Optional Google Calendar Read-Only ICS):**
+  1. Create the secret file outside Git with `chmod 600`:
+     ```bash
+     mkdir -p "${XDG_CONFIG_HOME:-$HOME/.config}/arch-dotfiles/secrets"
+     chmod 700 "${XDG_CONFIG_HOME:-$HOME/.config}/arch-dotfiles/secrets"
+     cp scripts/calendar-url.example "${XDG_CONFIG_HOME:-$HOME/.config}/arch-dotfiles/secrets/calendar-url"
+     chmod 600 "${XDG_CONFIG_HOME:-$HOME/.config}/arch-dotfiles/secrets/calendar-url"
+     # Paste your private read-only ICS URL into calendar-url
+     ```
+  2. Run `python3 scripts/sync-gcal.py` (or optionally enable [`scripts/systemd/arch-dotfiles-gcal-sync.timer`](scripts/systemd/arch-dotfiles-gcal-sync.timer) for 60-minute background sync).
+
+### Utilities
+- **Music & Equalizer:** Switch between `Player` and `10-Band EQ` inside the Music tab. Choose a built-in preset (`Flat`, `Vocal`, `Bass Boost`, `Treble Boost`, `Pop`, `Rock`, `Classical`, `Podcast`), fine-tune the 10 bands, or save/delete custom presets (applies live via EasyEffects).
+- **Search:** Type to filter `.desktop` apps and user files simultaneously; use arrow keys and `Enter` to launch/open.
+- **File Shelf:** Paste a path (e.g. `~/Documents`) and click `Pin` to keep quick-open / copy-path shortcuts without duplicating files.
+- **Quick Controls:** Toggle/scan/connect Wi-Fi networks (password prompts stay masked and transient), pair/connect/disconnect Bluetooth devices, and adjust PipeWire volume or screen brightness.
+
+---
+
+## Keyboard Shortcuts
+
+Verified directly from [`hyprland/modules/keybinds.lua`](hyprland/modules/keybinds.lua) and Quickshell QML handlers.
+
+### Hyprland Shortcuts
+
+| Shortcut | Action |
+|---|---|
+| `Super + Return` | Open terminal (`foot`) |
+| `Super + B` | Launch Brave |
+| `Super + E` | Launch Dolphin file manager |
+| `Super + L` / `XF86PowerOff` | Lock screen (`hyprlock`) |
+| `Super + Q` | Close active window |
+| `Super + F` | Toggle fullscreen |
+| `Super + Shift + F` | Toggle floating window |
+| `Super + P` | Toggle dwindle pseudo-tiling |
+| `Super + J` | Toggle dwindle split orientation |
+| `Super + R` | Reload Hyprland (`hyprctl reload`) |
+| `Super + Shift + Q` | Exit Hyprland session |
+| `Super + Arrow Keys` | Move focus left / right / up / down |
+| `Super + Ctrl + Arrow Keys` | Move active window left / right / up / down |
+| `Super + Shift + Arrow Keys` | Resize active window (`±50 px`, repeating) |
+| `Super + 1..9, 0` | Switch to workspace `1..10` |
+| `Super + Shift + 1..9, 0` | Move active window to workspace `1..10` |
+| `Super + \`` / `Super + Shift + \`` | Toggle / move window to scratchpad (`special:magic`) |
+| `Super + Scroll Up / Down` | Cycle occupied workspaces (`e-1` / `e+1`) |
+| `Super + Left Drag / Right Drag` | Drag / resize window with mouse |
+| `3-Finger Swipe Left / Right` | Touchpad workspace swipe |
+| `Super + Shift + S` | Region screenshot (`grim` + `slurp`) to clipboard |
+| `Print` / `Super + Print` | Region / fullscreen screenshot saved to `~/Pictures/Screenshots/` & copied |
+| `XF86Audio*` / `Super + Shift + Space` | PipeWire volume/mute (`wpctl`) & media playback (`playerctl`) |
+| `XF86MonBrightnessUp / Down` | Adjust screen brightness (`brightnessctl`) |
+
+### Dashboard & Widget Shortcuts
+
+| Shortcut | Action |
+|---|---|
+| `Super + D` or `Super + S` | Toggle Productivity Dashboard visibility |
+| `Super + Shift + D` | Toggle global Layout Edit / Resize Mode |
+| `Esc` *(inside Sticky Notes / Journal / Todo input)* | Exit typing & release `OnDemand` keyboard focus |
+| `Enter` *(inside Todo Add / Inline Edit)* | Submit new task or commit inline edit |
+
+### Dynamic Island Shortcuts
+
+| Shortcut | Action |
+|---|---|
+| `Super + A` | Toggle Dynamic Island |
+| `Super + Space` | Open Dynamic Island → **Search** |
+| `Super + M` | Open Dynamic Island → **Music** |
+| `Super + W` | Open Dynamic Island → **Wallpapers** |
+| `Super + N` | Open Dynamic Island → **Notifications** |
+| `Super + V` | Open Dynamic Island → **Quick Controls** |
+| `Super + Shift + B` | Open Dynamic Island → **Task Manager** |
+| `Esc` *(when Island is open)* | Cancel active sub-input or collapse Dynamic Island |
+
+### Utility Navigation Shortcuts (Inside Open Utility Center)
+
+| Shortcut | Action |
+|---|---|
+| `Ctrl + Tab` / `Ctrl + Shift + Tab` | Next / previous utility tab |
+| `Alt + Right` / `Alt + Left` | Next / previous utility tab |
+| `Ctrl + 1` … `Ctrl + 8` | Jump directly to utility tab 1–8 |
+| `Up / Down / Left / Right` + `Enter` *(in Search)* | Navigate and launch selected app or file |
+
+---
+
+## Customization
+
+- **Hyprland Per-Machine Overrides:** Keep monitor or machine-specific settings in untracked `*.local.lua` files (already matched by [`.gitignore`](.gitignore)) so `git pull` stays conflict-free.
+- **Design System & Colors:** Edit Cozy Retro base tokens and Matugen harmonization weights in [`quickshell/themes/RetroTokens.qml`](quickshell/themes/RetroTokens.qml) or template mappings in [`matugen/templates/`](matugen/templates/).
+- **Add Your Own Wallpapers:** Place images (`.png`, `.jpg`, `.jpeg`, `.webp`, `.avif`) in `~/Pictures/Wallpapers`, or point to a custom folder via `${XDG_CONFIG_HOME:-$HOME/.config}/arch-dotfiles/wallpapers.json`:
+  ```json
+  { "directory": "~/Pictures/MyWallpapers" }
+  ```
+- **Personal Runtime Data (Never Tracked in Git):**
+
+| Data Type | XDG Location | Files |
 |---|---|---|
 | Productivity & utility data | `${XDG_DATA_HOME:-$HOME/.local/share}/arch-dotfiles/` | `widgets.json`, `todo.json`, `notes.json`, `agenda.json`, `file-shelf.json`, `notifications-history.json`, `journal/YYYY-MM-DD.json`, `screen-time/YYYY-MM-DD.json` |
-| Runtime state & installer backups | `${XDG_STATE_HOME:-$HOME/.local/state}/arch-dotfiles/` | `pomodoro.json`, `gcal-sync-status.json`, `theme-state.json`, `selected-wallpaper.json`, `backups/<timestamp>/` |
-| Generated theme cache | `${XDG_CACHE_HOME:-$HOME/.cache}/arch-dotfiles/theme/` | `colors.json`, `hyprland-colors.lua` |
+| State & installer backups | `${XDG_STATE_HOME:-$HOME/.local/state}/arch-dotfiles/` | `pomodoro.json`, `gcal-sync-status.json`, `theme-state.json`, `selected-wallpaper.json`, `backups/<timestamp>/` |
+| Generated Matugen cache | `${XDG_CACHE_HOME:-$HOME/.cache}/arch-dotfiles/theme/` | `colors.json`, `hyprland-colors.lua` |
 | Private secrets (`chmod 600`) | `${XDG_CONFIG_HOME:-$HOME/.config}/arch-dotfiles/secrets/` | `calendar-url` |
 
-**Backup personal data:**
-```bash
-tar -czf "arch-dotfiles-data-$(date +%F).tar.gz" -C "${XDG_DATA_HOME:-$HOME/.local/share}" arch-dotfiles
-```
-
-**Restore personal data:**
-```bash
-tar -xzf arch-dotfiles-data-YYYY-MM-DD.tar.gz -C "${XDG_DATA_HOME:-$HOME/.local/share}"
-```
-
 ---
 
-## Private Google Calendar ICS Setup (Read-Only)
+## Performance & Software Rendering
 
-Never paste or commit your private ICS URL to Git, QML, or logs.
+Benchmark measured in an isolated XDG environment on Arch Linux (AMD Ryzen 5 5500U, 7.1 GiB RAM, dual 1920×1080@60 Hz, Quickshell `0.3.2`, Qt `6.12.0`, Mesa `26.2`) using `/proc/<pid>/smaps_rollup` across all 7 dashboard widgets and 8 lazy-loaded utility tabs:
 
-1. Create the secret file outside the repo with strict `600` permissions:
-   ```bash
-   mkdir -p "${XDG_CONFIG_HOME:-$HOME/.config}/arch-dotfiles/secrets"
-   chmod 700 "${XDG_CONFIG_HOME:-$HOME/.config}/arch-dotfiles/secrets"
-   cp scripts/calendar-url.example "${XDG_CONFIG_HOME:-$HOME/.config}/arch-dotfiles/secrets/calendar-url"
-   chmod 600 "${XDG_CONFIG_HOME:-$HOME/.config}/arch-dotfiles/secrets/calendar-url"
-   # Edit calendar-url locally and paste your Google Calendar "Secret address in iCal format"
-   ```
-2. Test sync manually:
-   ```bash
-   python3 scripts/sync-gcal.py
-   ```
-3. Optional conservative 60-minute systemd user timer (enable only when ready):
-   ```bash
-   mkdir -p ~/.config/systemd/user
-   cp scripts/systemd/arch-dotfiles-gcal-sync.{service,timer} ~/.config/systemd/user/
-   systemctl --user daemon-reload
-   systemctl --user enable --now arch-dotfiles-gcal-sync.timer
-   ```
+| Renderer Mode | Startup (IPC Ready) | Idle RSS | Idle PSS | Threads | Idle CPU | Active CPU |
+|---|---:|---:|---:|---:|---:|---:|
+| Default (`radeonsi` threaded GL) | 900.4 ms | 299.49 MiB | 244.26 MiB | 72 | 0.00% | 0.70% |
+| `QSG_RENDER_LOOP=basic` | 828.6 ms | 275.22 MiB | 225.37 MiB | 64 | 0.00% | 0.58% |
+| **`QT_QUICK_BACKEND=software`** | **416.7 ms** | **113.52 MiB** | **81.71 MiB** | **8** | **0.00%** | **0.46%** |
 
----
-
-## Wallpaper Backend Selection
-
-- This setup uses **one wallpaper backend only**: `awww` (verified `0.12.1`).
-- `scripts/set-wallpaper.sh` checks for conflicting daemons (`hyprpaper`, `swww-daemon`, `swaybg`) and refuses to spawn a second daemon if another is already active.
-- Configure your wallpaper directory optionally in `${XDG_CONFIG_HOME:-$HOME/.config}/arch-dotfiles/wallpapers.json`:
-  ```json
-  { "directory": "~/Pictures/Wallpapers" }
-  ```
-- Apply a wallpaper and regenerate the dark theme manually:
-  ```bash
-  ./scripts/set-wallpaper.sh ~/Pictures/Wallpapers/example.png
-  ```
-
----
-
-## Installation, Update, Rollback & Uninstall
-
-`install.sh` defaults to **dry-run**, never uses `sudo`, and never runs `stow --adopt`.
-
-```bash
-# 1. Dry-run (read-only)
-./install.sh
-./install.sh --dry-run hyprland quickshell matugen
-
-# 2. Back up any conflicting targets in ~/.config/
-./install.sh --backup-conflicts hyprland quickshell matugen
-
-# 3. Deploy with GNU Stow (requires `stow` installed)
-./install.sh --install hyprland quickshell matugen
-```
-
-**Update:**
-```bash
-git pull --ff-only
-stow --restow --dir="$PWD/stow" --target="$HOME" hyprland quickshell matugen
-```
-
-**Rollback / Uninstall:**
-```bash
-stow --delete --dir="$PWD/stow" --target="$HOME" hyprland quickshell matugen
-# Optional: restore previous ~/.config/<pkg> from timestamped backup:
-ls "${XDG_STATE_HOME:-$HOME/.local/state}/arch-dotfiles/backups/"
-```
-
----
-
-## Phase 7 Benchmark Results (Isolated Preview)
-
-Measured on Arch Linux (`7.2.11-arch1-1`), AMD Ryzen 5 5500U (`7.1 GiB` RAM), dual 1920×1080@60Hz, Hyprland `0.57.0`, Quickshell `0.3.2`, `qt6-base 6.12.0-3`, `mesa 1:26.2.6-1`, using identical pre-seeded isolated XDG directories (`/tmp`) with all 7 dashboard widgets + Dynamic Island (8 tabs + 8 PNG wallpaper fixture). RSS/PSS read directly from `/proc/<pid>/smaps_rollup`.
-
-> **Disclosure:** These numbers measure `arch-dotfiles` Quickshell in isolation (pre-migration). Final whole-desktop idle RAM must be re-measured after migrating away from legacy daemons.
-
-| Condition | Startup (IPC ready) | Idle RSS | Idle PSS | Idle Private_Dirty | Idle Threads | Idle FDs | Idle CPU (5s) | Active Workload CPU | Peak Active PSS | Post-Close PSS |
-|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|
-| Default (`radeonsi` threaded GL) | 900.4 ms | 299.49 MiB | 244.26 MiB | 159.44 MiB | 72 | 43 | 0.00% | 0.70% | 279.64 MiB | 267.58 MiB |
-| `QSG_RENDER_LOOP=basic` | 828.6 ms | 275.22 MiB | 225.37 MiB | 140.38 MiB | 64 | 35 | 0.00% | 0.58% | 261.11 MiB | 250.12 MiB |
-| `QT_QUICK_BACKEND=software` | **416.7 ms** | **113.52 MiB** | **81.71 MiB** | **51.53 MiB** | **8** | **32** | **0.00%** | **0.46%** | **146.74 MiB** | **135.51 MiB** |
-
-**Key takeaway:** Because the UI is flat and minimalist (no blur/3D shaders), launching Quickshell with `QT_QUICK_BACKEND=software` scoped strictly to Quickshell (never globally via `hl.env`) cut idle PSS by **66.5% (-162.6 MiB)**, threads by **88.9% (72 → 8)**, and startup time by **53.7%** while keeping **0.00% idle CPU**.
+Because Cozy Retro Planner uses stepped zero-blur shadows and `Canvas` 2D clipping, scoping `QT_QUICK_BACKEND=software` strictly to Quickshell (`autostart.lua`) cuts idle PSS by **66.5%** and threads from **72 → 8** without affecting GPU acceleration in browsers or games.
 
 ---
 
 ## Troubleshooting
 
-- **Quickshell notifications warning (`org.freedesktop.Notifications` already registered):** Another daemon (`swaync`, `dunst`, or `mako`) is still running. Quickshell safely avoids conflict and automatically claims the bus name once the legacy daemon is stopped during migration.
-- **Calendar shows `Not configured` or `chmod 600` error:** Verify `${XDG_CONFIG_HOME:-$HOME/.config}/arch-dotfiles/secrets/calendar-url` exists and has `chmod 600`.
-- **Theme didn't update after wallpaper change:** Check `scripts/set-wallpaper.sh` stderr; if Matugen fails or the image header is invalid, the previous valid `colors.json` is preserved automatically.
-- **Validate without changing active session:**
+- **Quickshell won't start or shows QML errors:**
+  Check logs and run Qt6 `qmllint` (note: on Arch Linux, Qt6's linter is `/usr/lib/qt6/bin/qmllint`):
   ```bash
-  bash -n install.sh scripts/set-wallpaper.sh
-  luac -p hyprland/hyprland.lua hyprland/modules/*.lua
-  luacheck --globals hl --no-max-line-length -- hyprland
-  Hyprland --verify-config -c "$PWD/hyprland/hyprland.lua"
+  journalctl --user -u arch-dotfiles-quickshell.service -n 80 --no-pager
+  LC_ALL=C.UTF-8 /usr/lib/qt6/bin/qmllint -I /usr/lib/qt6/qml -I ./quickshell quickshell/**/*.qml
   ```
+- **Hyprland configuration errors:**
+  ```bash
+  Hyprland --verify-config -c ~/.config/hypr/hyprland.lua
+  hyprctl rollinglog | tail -n 50
+  ```
+- **Wallpaper not changing or conflicting daemon error:**
+  Ensure only `awww-daemon` is running (stop `hyprpaper`, `swww-daemon`, or `swaybg` if active) and verify `awww query`.
+- **Matugen colors did not update:**
+  Run `./scripts/set-wallpaper.sh --force <image>` in a terminal to view validation messages. On invalid images or Matugen errors, the previous valid `colors.json` is preserved automatically.
+- **GNU Stow reports conflicts:**
+  Run `./install.sh` (dry-run) to list conflicting paths, then `./install.sh --backup-conflicts --install all` to move conflicting targets into a timestamped backup safely.
+- **Audio equalizer or visualizer inactive:**
+  Verify `easyeffects` and `cava` are installed and run `python3 scripts/apply-equalizer.py --probe`. Ensure `easyeffects --service-mode` is running in your PipeWire session.
+- **Wi-Fi or Bluetooth lists empty in Quick Controls:**
+  Verify `NetworkManager.service` and `bluetooth.service` are enabled/active (`systemctl status NetworkManager bluetooth`).
+- **Accidentally hid a widget or cannot move it:**
+  Click the **`+N Hidden`** pill on the Top Rail or open **Dynamic Island → `Widgets`** → **Show All** (or run `quickshell ipc call dashboard showAll`). If a widget won't move, verify its header lock icon (`󰌾`) is unlocked.
+
+---
+
+## Uninstallation & Backup
+
+### Remove Stow symlinks (preserves all personal data)
+```bash
+./install.sh --uninstall all
+```
+
+### Restore a previous config backup
+```bash
+ls "${XDG_STATE_HOME:-$HOME/.local/state}/arch-dotfiles/backups/"
+# Example:
+# mv "${XDG_STATE_HOME:-$HOME/.local/state}/arch-dotfiles/backups/<timestamp>/.config/hypr" ~/.config/hypr
+```
+
+### Back up & restore personal planner data
+```bash
+# Backup
+tar -czf "arch-dotfiles-data-$(date +%F).tar.gz" -C "${XDG_DATA_HOME:-$HOME/.local/share}" arch-dotfiles
+
+# Restore
+tar -xzf arch-dotfiles-data-YYYY-MM-DD.tar.gz -C "${XDG_DATA_HOME:-$HOME/.local/share}"
+```
+
+---
+
+## Project Structure
+
+```text
+arch-dotfiles/
+├── README.md
+├── .gitignore
+├── install.sh                       # Portable safe GNU Stow installer (--dry-run default)
+├── docs/
+│   ├── assets/screenshots/          # Real live screenshots used in README
+│   └── prompts/                     # Specification & phased design notes
+├── hyprland/                        # Canonical Hyprland 0.57.0+ Lua configuration
+│   ├── hyprland.lua
+│   └── modules/                     # animations, autostart, environment, input, keybinds, monitors, theme, window-rules
+├── quickshell/                      # Canonical Quickshell 0.3.2 (Qt6/QML) shell
+│   ├── shell.qml
+│   ├── assets/cozy-retro/           # Bundled 1920x1080 Cozy Retro wallpapers
+│   ├── dashboard/                   # DashboardCore, WidgetContainer + 7 productivity widgets
+│   ├── utility/                     # Island, WorkspaceIndicator, SystemStatus + 8 lazy utilities
+│   ├── services/                    # Reactive stores (Layout, Clock, Todo, Notes, Journal, Pomodoro, Calendar, Music, Equalizer, FileShelf, ScreenTime, Notifications, SystemStatus)
+│   └── themes/                      # RetroTokens, PaperCard, Theme (Matugen hot-reload)
+├── matugen/                         # Matugen 4.2.0 config & templates
+│   ├── config.toml
+│   └── templates/                   # quickshell-colors.json, hyprland-colors.lua
+├── scripts/                         # On-demand & startup helpers (zero persistent custom daemons)
+│   ├── set-wallpaper.sh             # Atomic awww + Matugen + Hyprland border pipeline
+│   ├── restore-wallpapers.sh        # One-shot per-monitor startup wallpaper restore
+│   ├── list-wallpapers.py           # Bundled + user wallpaper scanner
+│   ├── apply-equalizer.py           # PipeWire / EasyEffects 10-band EQ controller
+│   ├── sync-gcal.py                 # Private read-only ICS calendar sync
+│   ├── screen-time-history.py       # Multi-day screen time analytics aggregator
+│   ├── proc-snapshot.py             # Direct /proc CPU/RAM/process sampler
+│   ├── proc-kill.py                 # PID + starttime verified process terminator
+│   ├── search-files.py              # On-demand debounced file search helper
+│   ├── calendar-url.example
+│   └── systemd/                     # Optional arch-dotfiles-gcal-sync.{service,timer}
+├── packages/                        # Arch package manifests (base, desktop, optional)
+└── stow/                            # GNU Stow symlink layer (hyprland, quickshell, matugen)
+```
+
+---
+
+## License & Credits
+
+- **License:** No `LICENSE` file is currently included in this repository. All rights remain reserved by the repository author until an explicit license file is added.
+- **Built With & Credits:**
+  - [Hyprland](https://hyprland.org/) (`0.57.0` Lua API)
+  - [Quickshell](https://quickshell.outfoxxed.me/) (`0.3.2`, Qt6/QML)
+  - [Matugen](https://github.com/InioX/matugen) (`4.2.0`)
+  - [awww](https://codeberg.org/LGFae/awww) (`0.12.1`)
+  - [EasyEffects](https://github.com/wwmm/easyeffects) & [CAVA](https://github.com/karlstav/cava)
+  - [GNU Stow](https://www.gnu.org/software/stow/)
+  - Visual design language and Cozy Retro wallpaper explorations created with Google Stitch; typography via JetBrainsMono Nerd Font, Google Sans, and Noto Sans.

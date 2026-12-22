@@ -21,7 +21,44 @@ QtObject {
     property bool dirEnsured: false
     property string pendingJson: ""
 
+    readonly property var widgetCatalog: [
+        { id: "clock",        title: "Flip Clock",        glyph: "󰥔" },
+        { id: "pomodoro",     title: "Pomodoro Timer",    glyph: "󰔟" },
+        { id: "sticky-notes", title: "Sticky Notes",      glyph: "󰎚" },
+        { id: "journal",      title: "Daily Journal",     glyph: "󰂺" },
+        { id: "calendar",     title: "Calendar & Agenda", glyph: "󰃭" },
+        { id: "todo",         title: "Today's To-Do",     glyph: "󰄲" },
+        { id: "progress",     title: "Daily Progress",    glyph: "󰓅" }
+    ]
+
+    readonly property int hiddenWidgetCount: {
+        let count = 0;
+        const st = root.widgetStates || {};
+        for (let i = 0; i < root.widgetCatalog.length; i++) {
+            const entry = st[root.widgetCatalog[i].id];
+            if (entry && entry.visible === false) {
+                count += 1;
+            }
+        }
+        return count;
+    }
+
     signal stateReloaded()
+    signal widgetVisibilityChanged(string widgetId, bool visible)
+
+    function isWidgetVisible(widgetId) {
+        const entry = root.widgetStates ? root.widgetStates[widgetId] : null;
+        return !(entry && entry.visible === false);
+    }
+
+    function widgetMonitorName(widgetId) {
+        const entry = root.widgetStates ? root.widgetStates[widgetId] : null;
+        if (entry && typeof entry.monitor === "string" && entry.monitor.length > 0) {
+            return entry.monitor;
+        }
+        const fallback = root.resolveScreen("");
+        return fallback ? fallback.name : "";
+    }
 
     function clamp(val, minVal, maxVal) {
         if (maxVal < minVal) {
@@ -124,11 +161,32 @@ QtObject {
     }
 
     function setWidgetVisible(widgetId, visible) {
+        const flag = !!visible;
         const existing = widgetStates[widgetId] || {};
         const next = Object.assign({}, widgetStates);
-        next[widgetId] = Object.assign({}, existing, { visible: !!visible });
+        next[widgetId] = Object.assign({}, existing, { visible: flag });
         widgetStates = next;
         persist();
+        widgetVisibilityChanged(widgetId, flag);
+    }
+
+    function toggleWidgetVisible(widgetId) {
+        setWidgetVisible(widgetId, !isWidgetVisible(widgetId));
+    }
+
+    function showAllWidgets() {
+        const next = Object.assign({}, widgetStates);
+        for (let i = 0; i < root.widgetCatalog.length; i++) {
+            const id = root.widgetCatalog[i].id;
+            const existing = next[id] || {};
+            next[id] = Object.assign({}, existing, { visible: true });
+        }
+        widgetStates = next;
+        dashboardVisible = true;
+        persist();
+        for (let j = 0; j < root.widgetCatalog.length; j++) {
+            widgetVisibilityChanged(root.widgetCatalog[j].id, true);
+        }
     }
 
     function setDashboardVisible(visible) {

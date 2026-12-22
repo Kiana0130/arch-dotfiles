@@ -13,6 +13,9 @@ QtObject {
     readonly property string notesPath: root.dataDir + "/notes.json"
 
     property var notes: []
+    // Stable ListModel so Repeater delegates update properties in-place without
+    // destroying active TextInput/TextEdit instances during typing or autosave.
+    property ListModel notesModel: ListModel {}
     property string selectedNoteId: ""
     property bool loaded: false
     property bool dirty: false
@@ -24,6 +27,29 @@ QtObject {
     property int idCounter: 0
 
     readonly property var validTags: ["accent", "warning", "success", "danger"]
+
+    function rebuildModelFromNotes() {
+        root.notesModel.clear();
+        const list = Array.isArray(root.notes) ? root.notes : [];
+        for (let i = 0; i < list.length; i++) {
+            root.notesModel.append({
+                noteId: list[i].id,
+                title: list[i].title,
+                content: list[i].content,
+                colorTag: list[i].colorTag,
+                updatedAt: list[i].updatedAt
+            });
+        }
+    }
+
+    function modelIndexOf(noteId) {
+        for (let i = 0; i < root.notesModel.count; i++) {
+            if (root.notesModel.get(i).noteId === noteId) {
+                return i;
+            }
+        }
+        return -1;
+    }
 
     function generateId() {
         root.idCounter += 1;
@@ -90,6 +116,13 @@ QtObject {
         };
         const next = [item].concat(Array.isArray(root.notes) ? root.notes : []);
         root.notes = next;
+        root.notesModel.insert(0, {
+            noteId: item.id,
+            title: item.title,
+            content: item.content,
+            colorTag: item.colorTag,
+            updatedAt: item.updatedAt
+        });
         root.selectedNoteId = item.id;
         root.corrupted = false;
         root.errorMessage = "";
@@ -105,26 +138,35 @@ QtObject {
         }
         const list = Array.isArray(root.notes) ? root.notes : [];
         let changed = false;
+        let updatedItem = null;
         const next = [];
         for (let i = 0; i < list.length; i++) {
             const n = list[i];
             if (n.id === noteId) {
-                next.push({
+                updatedItem = {
                     id: n.id,
                     title: typeof title === "string" ? title : n.title,
                     content: typeof content === "string" ? content : n.content,
                     colorTag: colorTag !== undefined ? root.normalizeTag(colorTag) : n.colorTag,
                     updatedAt: new Date().toISOString()
-                });
+                };
+                next.push(updatedItem);
                 changed = true;
             } else {
                 next.push(n);
             }
         }
-        if (!changed) {
+        if (!changed || !updatedItem) {
             return false;
         }
         root.notes = next;
+        const mIdx = root.modelIndexOf(noteId);
+        if (mIdx >= 0) {
+            root.notesModel.setProperty(mIdx, "title", updatedItem.title);
+            root.notesModel.setProperty(mIdx, "content", updatedItem.content);
+            root.notesModel.setProperty(mIdx, "colorTag", updatedItem.colorTag);
+            root.notesModel.setProperty(mIdx, "updatedAt", updatedItem.updatedAt);
+        }
         root.dirty = true;
         if (immediate === true) {
             root.debounceTimer.stop();
@@ -154,6 +196,10 @@ QtObject {
             return false;
         }
         root.notes = next;
+        const mIdx = root.modelIndexOf(noteId);
+        if (mIdx >= 0) {
+            root.notesModel.remove(mIdx);
+        }
         if (root.selectedNoteId === noteId) {
             root.selectedNoteId = next.length > 0 ? next[0].id : "";
         }
@@ -177,6 +223,7 @@ QtObject {
     function parseNotesJson(rawText) {
         if (!rawText || rawText.trim().length === 0) {
             root.notes = [];
+            root.notesModel.clear();
             root.selectedNoteId = "";
             root.corrupted = false;
             root.errorMessage = "";
@@ -199,6 +246,7 @@ QtObject {
                 }
             }
             root.notes = cleaned;
+            root.rebuildModelFromNotes();
             if (cleaned.length > 0) {
                 let found = false;
                 for (let j = 0; j < cleaned.length; j++) {
@@ -218,6 +266,7 @@ QtObject {
         } catch (err) {
             console.warn("[NotesStore] Corrupt notes.json detected; preserving backup.");
             root.notes = [];
+            root.notesModel.clear();
             root.selectedNoteId = "";
             root.corrupted = true;
             root.errorMessage = "Corrupt notes.json detected (backup saved).";
@@ -280,6 +329,7 @@ QtObject {
                 root.errorMessage = "Failed to load notes.json (" + FileViewError.toString(error) + ")";
             }
             root.notes = [];
+            root.notesModel.clear();
             root.selectedNoteId = "";
             root.loaded = true;
         }

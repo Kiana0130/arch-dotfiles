@@ -1,17 +1,21 @@
 #!/usr/bin/env bash
 # =============================================================================
-# arch-dotfiles — Safe Deployment Script (Phase 2 Foundation)
+# arch-dotfiles — Portable & Safe GNU Stow Installer
 # =============================================================================
 # Safety guarantees:
 #   - Default mode is --dry-run (makes ZERO changes to $HOME or the system).
 #   - Never runs sudo, never installs/removes packages, never uses stow --adopt.
 #   - Never silently overwrites existing files or directories.
-#   - Backs up ONLY conflicting targets (e.g. ~/.config/hypr), timestamped.
+#   - Backs up ONLY conflicting targets (e.g. ~/.config/hypr) into a timestamped
+#     directory preserving relative paths.
 #   - Idempotent: re-running when already linked makes no harmful changes.
+#   - Portable: resolves paths strictly relative to this script's location.
+#   - Never deletes personal data, stops services, changes wallpaper, or restarts
+#     Hyprland/Quickshell automatically.
 
 set -euo pipefail
 
-REPO_DIR="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
+REPO_DIR="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd -P)"
 STOW_DIR="${REPO_DIR}/stow"
 TARGET_DIR="${HOME}"
 CONFIG_HOME="${XDG_CONFIG_HOME:-${HOME}/.config}"
@@ -22,8 +26,9 @@ TIMESTAMP="$(date +%Y%m%d-%H%M%S)"
 MODE="dry-run"
 DO_BACKUP=0
 REQUESTED_PACKAGES=()
+ACTUAL_BACKUP_DIR=""
 
-# Map Stow package name -> target path relative to $CONFIG_HOME
+# Map Stow package name -> target path relative to $HOME/.config
 declare -A PKG_TARGET=(
     [hyprland]="hypr"
     [quickshell]="quickshell"
@@ -32,45 +37,99 @@ declare -A PKG_TARGET=(
 
 ALL_PACKAGES=(hyprland quickshell matugen)
 
-usage() {
-    cat <<'EOF'
-Usage: ./install.sh [OPTIONS] [PACKAGE...]
-
-Options:
-  --dry-run            Audit environment, symlinks, conflicts, and Stow plan (default).
-  --backup-conflicts   Move only conflicting target(s) into a timestamped backup directory.
-  --install            Deploy selected package(s) via GNU Stow (refuses unresolved conflicts).
-  -h, --help           Show this help message.
-
-Packages:
-  hyprland   (default in Phase 2)
-  quickshell (skeleton only until Phase 3)
-  matugen    (skeleton only until Phase 6)
-  all        (hyprland quickshell matugen)
-
-Examples:
-  ./install.sh
-  ./install.sh --dry-run hyprland
-  ./install.sh --backup-conflicts hyprland
-  ./install.sh --backup-conflicts --install hyprland
-
-Notes:
-  - This script never runs sudo or installs packages.
-  - Backups are stored under: ${XDG_STATE_HOME:-$HOME/.local/state}/arch-dotfiles/backups/<timestamp>/
-  - When XDG_CONFIG_HOME differs from ~/.config, set TARGET accordingly or use Stow manually.
-EOF
-}
-
 log_info()  { printf '[INFO] %s\n' "$*"; }
 log_ok()    { printf '[OK]   %s\n' "$*"; }
 log_warn()  { printf '[WARN] %s\n' "$*"; }
 log_err()   { printf '[ERR]  %s\n' "$*" >&2; }
+
+on_error() {
+    local exit_code=$?
+    local line_no=$1
+    log_err "Installer aborted unexpectedly (exit ${exit_code} at line ${line_no})."
+    if [[ -n "${ACTUAL_BACKUP_DIR}" && -d "${ACTUAL_BACKUP_DIR}" ]]; then
+        log_err "Any targets moved before failure remain safely preserved in: ${ACTUAL_BACKUP_DIR}"
+    fi
+    exit "${exit_code}"
+}
+trap 'on_error $LINENO' ERR
+
+usage() {
+    cat <<'EOF'
+Usage: ./install.sh [OPTIONS] [PACKAGE...]
+
+Safe GNU Stow deployment tool for arch-dotfiles (Cozy Retro Planner).
+Defaults to --dry-run with all packages (hyprland quickshell matugen).
+
+Options:
+  --dry-run            Audit repo, dependencies, symlinks, conflicts, and Stow plan (default).
+  --check-deps         Check required and optional runtime dependencies (read-only).
+  --backup-conflicts   Move ONLY conflicting target(s) into a timestamped backup directory.
+  --install            Deploy selected package(s) via GNU Stow (refuses unresolved conflicts).
+  --uninstall          Remove deployed GNU Stow symlink(s) without deleting personal data.
+  -h, --help           Show this help message.
+
+Packages (default: all):
+  hyprland             Hyprland 0.57+ Lua configuration (-> ~/.config/hypr)
+  quickshell           Quickshell 0.3.2+ Cozy Retro shell (-> ~/.config/quickshell)
+  matugen              Matugen 4.2.0+ dynamic theme templates (-> ~/.config/matugen)
+  all                  All three packages above (hyprland quickshell matugen)
+
+Examples:
+  ./install.sh
+  ./install.sh --check-deps
+  ./install.sh --dry-run all
+  ./install.sh --backup-conflicts all
+  ./install.sh --backup-conflicts --install all
+  ./install.sh --install hyprland quickshell
+  ./install.sh --uninstall all
+
+Safety guarantees:
+  - Never invokes sudo, pacman, or yay.
+  - Never uses `stow --adopt` and never overwrites files without --backup-conflicts.
+  - Backups are stored at: ${XDG_STATE_HOME:-$HOME/.local/state}/arch-dotfiles/backups/<timestamp>/
+  - Personal data in ${XDG_DATA_HOME:-$HOME/.local/share}/arch-dotfiles/ is never deleted.
+  - Does not restart Hyprland/Quickshell or modify active wallpapers automatically.
+EOF
+}
+
+check_dependencies() {
+    log_info "Checking core & optional runtime dependencies (read-only)..."
+    local core_bins=(stow Hyprland quickshell matugen python3 foot)
+    local opt_bins=(awww awww-daemon easyeffects cava nmcli bluetoothctl wpctl brightnessctl notify-send wl-copy xdg-open grim slurp playerctl hyprlock)
+
+    local missing_core=0
+    for bin in "${core_bins[@]}"; do
+        if command -v "${bin}" >/dev/null 2>&1; then
+            log_ok "Core tool found     : ${bin} ($(command -v "${bin}"))"
+        else
+            log_warn "Core tool missing   : ${bin}"
+            missing_core=$((missing_core + 1))
+        fi
+    done
+
+    local missing_opt=0
+    for bin in "${opt_bins[@]}"; do
+        if command -v "${bin}" >/dev/null 2>&1; then
+            log_ok "Optional tool found : ${bin}"
+        else
+            log_info "Optional missing    : ${bin} (feature degrades gracefully)"
+            missing_opt=$((missing_opt + 1))
+        fi
+    done
+
+    echo
+    log_info "Dependency summary: ${missing_core} core missing, ${missing_opt} optional missing."
+    log_info "Package manifests are available under: ${REPO_DIR}/packages/"
+}
 
 while [[ $# -gt 0 ]]; do
     case "$1" in
         --dry-run)
             MODE="dry-run"
             DO_BACKUP=0
+            ;;
+        --check-deps)
+            MODE="check-deps"
             ;;
         --backup-conflicts)
             DO_BACKUP=1
@@ -80,6 +139,10 @@ while [[ $# -gt 0 ]]; do
             ;;
         --install)
             MODE="install"
+            ;;
+        --uninstall)
+            MODE="uninstall"
+            DO_BACKUP=0
             ;;
         -h|--help)
             usage
@@ -102,8 +165,13 @@ if [[ "${EUID}" -eq 0 ]]; then
     exit 1
 fi
 
+if [[ "${MODE}" == "check-deps" ]]; then
+    check_dependencies
+    exit 0
+fi
+
 if [[ "${#REQUESTED_PACKAGES[@]}" -eq 0 ]]; then
-    PACKAGES=(hyprland)
+    PACKAGES=("${ALL_PACKAGES[@]}")
 else
     PACKAGES=()
     declare -A SEEN_PKG=()
@@ -161,22 +229,30 @@ check_repo_structure() {
     fi
 }
 
-# 2. Check Stow availability
+# 2. Check Stow & core dependency availability
 HAS_STOW=0
 if command -v stow >/dev/null 2>&1; then
     HAS_STOW=1
     log_ok "GNU Stow found: $(stow --version | head -n 1)"
 else
-    log_warn "GNU Stow is NOT installed (package: stow in official Arch 'extra' repo)."
-    log_warn "stow --simulate will be skipped (NOT TESTED)."
+    log_warn "GNU Stow is NOT installed (install package 'stow' from Arch extra repo)."
+    log_warn "stow --simulate will be skipped."
 fi
+
+for core_cmd in Hyprland quickshell matugen python3; do
+    if command -v "${core_cmd}" >/dev/null 2>&1; then
+        log_ok "Runtime dependency found: ${core_cmd}"
+    else
+        log_warn "Runtime dependency missing: ${core_cmd} (see packages/desktop.txt)"
+    fi
+done
 
 check_repo_structure
 
 if [[ "${CONFIG_HOME}" != "${HOME}/.config" ]]; then
     if [[ "${MODE}" == "dry-run" ]]; then
         log_warn "XDG_CONFIG_HOME (${CONFIG_HOME}) differs from ${HOME}/.config."
-        log_warn "Stow packages currently map to .config/; --install and --backup-conflicts will refuse to run."
+        log_warn "Stow packages map to .config/; --install, --backup-conflicts, and --uninstall will refuse to run."
     else
         log_err "XDG_CONFIG_HOME (${CONFIG_HOME}) differs from ${HOME}/.config."
         log_err "Refusing --${MODE} because Stow packages currently map to .config/."
@@ -217,15 +293,35 @@ done
 
 echo
 
-# 4. Run Stow simulation if Stow is available
+# 4. Handle --uninstall cleanly (only removes Stow symlinks belonging to this repo)
+if [[ "${MODE}" == "uninstall" ]]; then
+    if [[ "${HAS_STOW}" -ne 1 ]]; then
+        log_err "Cannot run --uninstall because GNU Stow is not installed."
+        exit 1
+    fi
+    if [[ "${#ALREADY_LINKED[@]}" -eq 0 ]]; then
+        log_info "No symlinks from this repository are currently deployed for: ${PACKAGES[*]}"
+        exit 0
+    fi
+    for pkg in "${ALREADY_LINKED[@]}"; do
+        log_info "Removing GNU Stow symlink for package '${pkg}'..."
+        stow --delete --no-folding --verbose=1 --dir="${STOW_DIR}" --target="${TARGET_DIR}" "${pkg}"
+        log_ok "Uninstalled symlink: ${pkg}"
+    done
+    echo
+    log_ok "Uninstall complete. Personal data under ${XDG_DATA_HOME:-${HOME}/.local/share}/arch-dotfiles/ and backups under ${BACKUP_ROOT}/ were NOT modified."
+    exit 0
+fi
+
+# 5. Run Stow simulation if Stow is available
 if [[ "${HAS_STOW}" -eq 1 ]]; then
     log_info "Running GNU Stow simulation (read-only)..."
     for pkg in "${PACKAGES[@]}"; do
         if [[ " ${CONFLICTS[*]} " == *" ${pkg} "* ]]; then
-            log_info "Skipping stow --simulate for conflicting package '${pkg}' (would be blocked safely)."
+            log_info "Skipping stow --simulate for conflicting package '${pkg}' (protected until backed up)."
             continue
         fi
-        if stow --simulate --restow --verbose=1 --dir="${STOW_DIR}" --target="${TARGET_DIR}" "${pkg}"; then
+        if stow --simulate --restow --no-folding --verbose=1 --dir="${STOW_DIR}" --target="${TARGET_DIR}" "${pkg}"; then
             log_ok "stow --simulate passed for package: ${pkg}"
         else
             log_err "stow --simulate reported issues for package: ${pkg}"
@@ -233,17 +329,21 @@ if [[ "${HAS_STOW}" -eq 1 ]]; then
         fi
     done
 else
-    log_info "Stow simulation status: NOT TESTED (stow binary not found)."
+    log_info "Stow simulation skipped (stow binary not found)."
 fi
 
 echo
 
-# 5. Execute requested mode
+# 6. Execute requested mode
 if [[ "${MODE}" == "dry-run" ]]; then
     log_info "Dry-run complete. No files were created, moved, or modified."
     if [[ "${#CONFLICTS[@]}" -gt 0 ]]; then
         log_info "Conflicts detected for: ${CONFLICTS[*]}"
-        log_info "To back up ONLY conflicting target(s) later: ./install.sh --backup-conflicts ${CONFLICTS[*]}"
+        log_info "Next step: ./install.sh --backup-conflicts --install ${PACKAGES[*]}"
+    elif [[ "${#READY_TO_LINK[@]}" -gt 0 ]]; then
+        log_info "Ready to deploy: ./install.sh --install ${PACKAGES[*]}"
+    else
+        log_ok "All selected packages are already linked cleanly."
     fi
     exit 0
 fi
@@ -255,9 +355,7 @@ if [[ "${MODE}" == "install" && "${HAS_STOW}" -ne 1 ]]; then
     exit 1
 fi
 
-ACTUAL_BACKUP_DIR=""
-
-# Backup only conflicting targets when explicitly requested
+# Backup ONLY conflicting targets when explicitly requested
 if [[ "${DO_BACKUP}" -eq 1 && "${#CONFLICTS[@]}" -gt 0 ]]; then
     BACKUP_DIR="${BACKUP_ROOT}/${TIMESTAMP}"
     if [[ -e "${BACKUP_DIR}" ]]; then
@@ -288,6 +386,8 @@ if [[ "${MODE}" == "backup-only" ]]; then
     log_info "Backup step complete."
     if [[ -n "${ACTUAL_BACKUP_DIR}" ]]; then
         log_info "Backup location: ${ACTUAL_BACKUP_DIR}"
+    else
+        log_info "No conflicting targets needed backup."
     fi
     log_info "Run './install.sh --install ${PACKAGES[*]}' to deploy."
     exit 0
@@ -304,16 +404,20 @@ mkdir -p -- "${TARGET_DIR}/.config"
 
 for pkg in "${PACKAGES[@]}"; do
     log_info "Deploying package '${pkg}' via GNU Stow..."
-    stow --restow --verbose=1 --dir="${STOW_DIR}" --target="${TARGET_DIR}" "${pkg}"
+    stow --restow --no-folding --verbose=1 --dir="${STOW_DIR}" --target="${TARGET_DIR}" "${pkg}"
     log_ok "Deployed: ${pkg}"
 done
 
 echo
 log_ok "Deployment complete."
+echo "Next steps (run manually when ready):"
+echo "  1. Verify symlinks : ls -la ~/.config/hypr ~/.config/quickshell ~/.config/matugen"
+echo "  2. Reload Hyprland : hyprctl reload"
+echo "  3. Restart shell   : pkill -x quickshell; systemd-run --user --collect --quiet --unit=arch-dotfiles-quickshell --setenv=QT_QUICK_BACKEND=software quickshell -n"
 echo "Rollback instructions:"
-echo "  1. Remove symlinks: stow --delete --dir=\"${STOW_DIR}\" --target=\"${TARGET_DIR}\" ${PACKAGES[*]}"
+echo "  - Remove symlinks  : ./install.sh --uninstall ${PACKAGES[*]}"
 if [[ -n "${ACTUAL_BACKUP_DIR}" ]]; then
-    echo "  2. Restore backup from: ${ACTUAL_BACKUP_DIR}/.config/<name> -> ${TARGET_DIR}/.config/<name>"
+    echo "  - Restore backup   : mv \"${ACTUAL_BACKUP_DIR}/.config/<name>\" \"${TARGET_DIR}/.config/<name>\""
 else
-    echo "  2. Restore any previous backup from: ${BACKUP_ROOT}/<timestamp>/.config/<name> -> ${TARGET_DIR}/.config/<name>"
+    echo "  - Restore backup   : ls \"${BACKUP_ROOT}/\""
 fi

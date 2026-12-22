@@ -6,7 +6,7 @@
 # Do NOT install automatically; review before installing with pacman.
 
 git     # [extra] Phase 2 — version control
-stow    # [extra] Phase 2 — GNU Stow deployment layer (not installed yet on audit host)
+stow    # [extra] Phase 2 — GNU Stow deployment layer
 lua     # [extra] Phase 2 — Lua syntax validation (luac) and tooling
 bash    # [core]  Phase 2 — safe installer/helper script interpreter
 foot    # [extra] Phase 2 — default lightweight Wayland terminal emulator

@@ -71,6 +71,7 @@ Item {
     }
 
     function beginEdit(targetEditor) {
+        journalFocusReleaseTimer.stop();
         root.editingActive = true;
         root.inputActiveRequested(true);
         Qt.callLater(function() {
@@ -79,11 +80,25 @@ Item {
     }
 
     function finishEdit() {
+        journalFocusReleaseTimer.stop();
         leftPageEditor.focus = false;
         rightPageEditor.focus = false;
         root.editingActive = false;
         root.inputActiveRequested(false);
         JournalStore.flushSave();
+    }
+
+    // Grace timer so switching focus between Left & Right pages (or waiting for
+    // Wayland OnDemand keyboard focus delivery) never aborts active typing.
+    Timer {
+        id: journalFocusReleaseTimer
+        interval: 90
+        repeat: false
+        onTriggered: {
+            if (root.editingActive && !leftPageEditor.activeFocus && !rightPageEditor.activeFocus) {
+                root.finishEdit();
+            }
+        }
     }
 
     Component.onCompleted: root.loadEntryIntoPages()
@@ -302,8 +317,14 @@ Item {
                             onTextChanged: root.pushPagesToStore(false)
                             Keys.onEscapePressed: root.finishEdit()
                             onActiveFocusChanged: {
-                                if (!activeFocus && !rightPageEditor.activeFocus && root.editingActive) {
-                                    root.finishEdit();
+                                if (activeFocus) {
+                                    journalFocusReleaseTimer.stop();
+                                    if (!root.editingActive) {
+                                        root.editingActive = true;
+                                        root.inputActiveRequested(true);
+                                    }
+                                } else if (!rightPageEditor.activeFocus && root.editingActive) {
+                                    journalFocusReleaseTimer.restart();
                                 }
                             }
 
@@ -459,8 +480,14 @@ Item {
                             onTextChanged: root.pushPagesToStore(false)
                             Keys.onEscapePressed: root.finishEdit()
                             onActiveFocusChanged: {
-                                if (!activeFocus && !leftPageEditor.activeFocus && root.editingActive) {
-                                    root.finishEdit();
+                                if (activeFocus) {
+                                    journalFocusReleaseTimer.stop();
+                                    if (!root.editingActive) {
+                                        root.editingActive = true;
+                                        root.inputActiveRequested(true);
+                                    }
+                                } else if (!leftPageEditor.activeFocus && root.editingActive) {
+                                    journalFocusReleaseTimer.restart();
                                 }
                             }
 

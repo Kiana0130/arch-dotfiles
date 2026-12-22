@@ -61,23 +61,38 @@ PaperCard {
         return index % 3;
     }
 
-    function cycleTag(noteObj) {
-        if (!noteObj) return;
+    function cycleTag(noteId, title, content, currentTag) {
+        if (!noteId) return;
         const tags = NotesStore.validTags;
-        const idx = tags.indexOf(noteObj.colorTag);
+        const idx = tags.indexOf(currentTag);
         const nextTag = tags[(idx + 1) % tags.length];
-        NotesStore.updateNote(noteObj.id, noteObj.title, noteObj.content, nextTag, true);
+        NotesStore.updateNote(noteId, title, content, nextTag, true);
     }
 
     function beginEditing() {
+        focusReleaseTimer.stop();
         root.editingActive = true;
         root.inputActiveRequested(true);
     }
 
     function finishEditing() {
+        focusReleaseTimer.stop();
         root.editingActive = false;
         root.inputActiveRequested(false);
         NotesStore.flushSave();
+    }
+
+    // Brief grace timer so switching focus between Title & Body on the same sticky
+    // note (or waiting for Wayland OnDemand focus delivery) never cancels editing.
+    Timer {
+        id: focusReleaseTimer
+        interval: 90
+        repeat: false
+        onTriggered: {
+            if (root.editingActive) {
+                root.finishEditing();
+            }
+        }
     }
 
     Component.onDestruction: NotesStore.flushSave()
@@ -247,17 +262,36 @@ PaperCard {
                 padding: 4
 
                 Repeater {
-                    model: NotesStore.notes
+                    model: NotesStore.notesModel
 
                     delegate: Item {
                         id: stickySlot
-                        required property var modelData
+                        required property string noteId
+                        required property string title
+                        required property string content
+                        required property string colorTag
                         required property int index
 
-                        readonly property bool selected: NotesStore.selectedNoteId === modelData.id
+                        readonly property bool selected: NotesStore.selectedNoteId === noteId
                         readonly property bool isCardEditing: selected && root.editingActive
                         readonly property int pinKind: root.pinStyleFor(index)
                         readonly property real cardWidth: Math.max(170, Math.floor((clusterFlick.width - 8 - (RetroTokens.spaceMd * 2)) / 3))
+                        property bool _syncingFields: false
+
+                        function syncFromModelIfUnfocused() {
+                            stickySlot._syncingFields = true;
+                            if (!cardTitleInput.activeFocus && cardTitleInput.text !== stickySlot.title) {
+                                cardTitleInput.text = stickySlot.title;
+                            }
+                            if (!cardBodyInput.activeFocus && cardBodyInput.text !== stickySlot.content) {
+                                cardBodyInput.text = stickySlot.content;
+                            }
+                            stickySlot._syncingFields = false;
+                        }
+
+                        Component.onCompleted: stickySlot.syncFromModelIfUnfocused()
+                        onTitleChanged: stickySlot.syncFromModelIfUnfocused()
+                        onContentChanged: stickySlot.syncFromModelIfUnfocused()
 
                         width: stickySlot.cardWidth
                         height: Math.max(96, clusterFlick.height - 10)
@@ -288,7 +322,7 @@ PaperCard {
                                 id: notePaper
                                 anchors.fill: parent
                                 radius: 2
-                                color: root.paperFillFor(stickySlot.modelData.colorTag, stickySlot.index)
+                                color: root.paperFillFor(stickySlot.colorTag, stickySlot.index)
                                 border.width: stickySlot.selected ? 2 : 1
                                 border.color: root.borderFor(stickySlot.selected)
 
@@ -364,7 +398,12 @@ PaperCard {
                                         MouseArea {
                                             anchors.fill: parent
                                             cursorShape: Qt.PointingHandCursor
-                                            onClicked: root.cycleTag(stickySlot.modelData)
+                                            onClicked: root.cycleTag(
+                                                stickySlot.noteId,
+                                                cardTitleInput.text,
+                                                cardBodyInput.text,
+                                                stickySlot.colorTag
+                                            )
                                         }
                                     }
 
@@ -392,7 +431,7 @@ PaperCard {
                                                 if (stickySlot.selected) {
                                                     root.finishEditing();
                                                 }
-                                                NotesStore.removeNote(stickySlot.modelData.id);
+                                                NotesStore.removeNote(stickySlot.noteId);
                                             }
                                         }
                                     }
@@ -404,11 +443,10 @@ PaperCard {
                                     anchors.topMargin: 12
                                     spacing: 4
 
-                                    // Note Title (editable inline when selected & editing)
+                                    // Note Title (editable inline when selected & editing; imperative text sync preserves cursor)
                                     TextInput {
                                         id: cardTitleInput
                                         Layout.fillWidth: true
-                                        text: stickySlot.modelData.title
                                         color: RetroTokens.textPrimary
                                         selectionColor: RetroTokens.mustard
                                         selectedTextColor: RetroTokens.primary
@@ -418,14 +456,31 @@ PaperCard {
                                         clip: true
                                         readOnly: !stickySlot.isCardEditing
 
+                                        onActiveFocusChanged: {
+                                            if (activeFocus) {
+                                                focusReleaseTimer.stop();
+                                                if (!stickySlot.selected) {
+                                                    NotesStore.selectNote(stickySlot.noteId);
+                                                }
+                                                if (!root.editingActive) {
+                                                    root.beginEditing();
+                                                }
+                                            } else if (!cardBodyInput.activeFocus && stickySlot.isCardEditing) {
+                                                focusReleaseTimer.restart();
+                                            }
+                                        }
+
                                         onTextEdited: {
-                                            NotesStore.updateNote(stickySlot.modelData.id, text, cardBodyInput.text, undefined, false);
+                                            if (stickySlot._syncingFields || !stickySlot.isCardEditing) {
+                                                return;
+                                            }
+                                            NotesStore.updateNote(stickySlot.noteId, text, cardBodyInput.text, undefined, false);
                                         }
                                         Keys.onEscapePressed: root.finishEditing()
                                         Keys.onReturnPressed: cardBodyInput.forceActiveFocus()
                                     }
 
-                                    // Note Body (multiline inline edit with autosave)
+                                    // Note Body (multiline inline edit with debounced autosave, zero focus reset)
                                     Flickable {
                                         id: bodyFlick
                                         Layout.fillWidth: true
@@ -438,7 +493,6 @@ PaperCard {
                                             id: cardBodyInput
                                             width: bodyFlick.width
                                             height: Math.max(bodyFlick.height, implicitHeight)
-                                            text: stickySlot.modelData.content
                                             color: RetroTokens.textMuted
                                             selectionColor: RetroTokens.mustard
                                             selectedTextColor: RetroTokens.primary
@@ -448,16 +502,27 @@ PaperCard {
                                             readOnly: !stickySlot.isCardEditing
 
                                             onTextChanged: {
-                                                if (!stickySlot.isCardEditing || text === stickySlot.modelData.content) {
+                                                if (stickySlot._syncingFields || !stickySlot.isCardEditing) {
                                                     return;
                                                 }
-                                                NotesStore.updateNote(stickySlot.modelData.id, cardTitleInput.text, text, undefined, false);
+                                                if (text === stickySlot.content) {
+                                                    return;
+                                                }
+                                                NotesStore.updateNote(stickySlot.noteId, cardTitleInput.text, text, undefined, false);
                                             }
 
                                             Keys.onEscapePressed: root.finishEditing()
                                             onActiveFocusChanged: {
-                                                if (!activeFocus && !cardTitleInput.activeFocus && stickySlot.isCardEditing) {
-                                                    root.finishEditing();
+                                                if (activeFocus) {
+                                                    focusReleaseTimer.stop();
+                                                    if (!stickySlot.selected) {
+                                                        NotesStore.selectNote(stickySlot.noteId);
+                                                    }
+                                                    if (!root.editingActive) {
+                                                        root.beginEditing();
+                                                    }
+                                                } else if (!cardTitleInput.activeFocus && stickySlot.isCardEditing) {
+                                                    focusReleaseTimer.restart();
                                                 }
                                             }
 
@@ -473,16 +538,23 @@ PaperCard {
                                     }
                                 }
 
-                                // Click card to select & enter inline editing
+                                // Click card to select & enter inline editing (targets title if clicked near top)
                                 MouseArea {
                                     anchors.fill: parent
                                     enabled: !stickySlot.isCardEditing
                                     cursorShape: Qt.PointingHandCursor
-                                    onClicked: {
-                                        NotesStore.selectNote(stickySlot.modelData.id);
+                                    onClicked: function(mouse) {
+                                        NotesStore.selectNote(stickySlot.noteId);
                                         root.beginEditing();
+                                        const focusTitle = mouse.y < 34;
                                         Qt.callLater(function() {
-                                            cardBodyInput.forceActiveFocus();
+                                            if (focusTitle) {
+                                                cardTitleInput.forceActiveFocus();
+                                                cardTitleInput.cursorPosition = cardTitleInput.text.length;
+                                            } else {
+                                                cardBodyInput.forceActiveFocus();
+                                                cardBodyInput.cursorPosition = cardBodyInput.text.length;
+                                            }
                                         });
                                     }
                                 }
