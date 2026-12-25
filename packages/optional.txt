@@ -16,6 +16,7 @@ hypridle       # [extra] Idle daemon (optional power/DPMS/lock automation)
 grim           # [extra] Wayland screenshot capture
 slurp          # [extra] Wayland region selector
 wl-clipboard   # [extra] Wayland clipboard CLI (wl-copy / wl-paste)
+cliphist       # [extra] Lightweight Wayland clipboard history backend for Quickshell Clipboard (Super + C)
 
 # --- Phase 3/5: Optional Qt6 Modules (enable only if verified needed by shell) ---
 # qt6-multimedia # [extra] Optional Qt6 audio/media bindings
@@ -31,7 +32,7 @@ jq                  # [extra] Optional JSON inspection helper in scripts
 # --- Phase 5: Utility Center Optional Backends ---
 playerctl      # [extra] MPRIS CLI helper for media keys (Music.qml uses native MPRIS)
 easyeffects    # [extra] Real 10-band PipeWire audio equalizer backend (scripts/apply-equalizer.py)
-cava           # [extra] Live audio spectrum visualizer for Music utility
+# cava         # [extra] Optional terminal audio visualizer (no longer required by Music.qml)
 bluez-utils    # [extra] Optional bluetoothctl CLI (QuickControls uses native BlueZ API)
 
 # --- Phase 6: Optional Wallpaper Backend ---

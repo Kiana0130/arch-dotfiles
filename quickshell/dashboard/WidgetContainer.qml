@@ -33,22 +33,22 @@ PanelWindow {
     property int maxHeight: 760
     property bool inputActive: false
 
-    // Per-widget lock prevents accidental drag/resize.
+    // Per-widget or global lock prevents accidental drag/resize.
     // LayoutStore.editMode or per-widget resizeMode enables persistent layout controls.
     property bool widgetLocked: false
     property bool resizeMode: false
-    readonly property bool isLocked: root.widgetLocked
+    readonly property bool isLocked: root.widgetLocked || SettingsStore.widgetsLockedAll
     readonly property bool isEditingLayout: !root.isLocked && (root.resizeMode || LayoutStore.editMode)
 
     property bool dragging: false
     property bool resizing: false
     property bool hoverSticky: false
 
-    readonly property bool showContextualControls: root.hoverSticky
+    readonly property bool showContextualControls: (SettingsStore.widgetHoverControls && root.hoverSticky)
         || root.dragging
         || root.resizing
         || root.isEditingLayout
-        || root.isLocked
+        || root.widgetLocked
         || root.inputActive
 
     // Internal frame-paced drag/resize accumulators (prevents Wayland margin feedback jitter)
@@ -277,7 +277,7 @@ PanelWindow {
     // Smooth hover hold delay so contextual header & resize controls never flicker/vanish
     Timer {
         id: hoverHoldTimer
-        interval: 420
+        interval: SettingsStore.widgetHoverHoldMs
         repeat: false
         onTriggered: {
             if (!cardHover.hovered && !root.dragging && !root.resizing) {
@@ -314,7 +314,7 @@ PanelWindow {
     Connections {
         target: Hyprland
         function onActiveToplevelChanged() {
-            if (root.inputActive && !cardHover.hovered) {
+            if (SettingsStore.autoReleaseWidgetInput && root.inputActive && !cardHover.hovered) {
                 root.inputActive = false;
             }
         }

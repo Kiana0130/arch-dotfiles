@@ -45,6 +45,8 @@ QtObject {
         return "Stopped";
     }
     readonly property string playerIdentity: root.activePlayer ? (root.activePlayer.identity || "Media Player") : ""
+    readonly property string playerDbusName: root.activePlayer ? (root.activePlayer.dbusName || "") : ""
+    readonly property real playbackRate: (root.activePlayer && Number(root.activePlayer.rate) > 0) ? Number(root.activePlayer.rate) : 1.0
     readonly property string trackTitle: root.activePlayer ? (root.activePlayer.trackTitle || "Untitled track") : ""
     readonly property string trackArtist: root.activePlayer ? (root.activePlayer.trackArtist || "") : ""
     readonly property string trackAlbum: root.activePlayer ? (root.activePlayer.trackAlbum || "") : ""
@@ -69,6 +71,15 @@ QtObject {
         const mins = Math.floor(s / 60);
         const rem = s % 60;
         return (mins < 10 ? "0" : "") + mins + ":" + (rem < 10 ? "0" : "") + rem;
+    }
+
+    // Invokes MprisPlayer::position() C++ getter directly (avoids stale QML property cache)
+    function readLivePositionSeconds() {
+        if (!root.activePlayer) {
+            return 0.0;
+        }
+        const raw = Number(root.activePlayer.position);
+        return (isFinite(raw) && raw > 0) ? raw : 0.0;
     }
 
     function seekToRatio(ratio) {

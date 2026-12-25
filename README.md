@@ -48,7 +48,7 @@ Close-up of the Flip Clock, Circular Pomodoro, Open Book Daily Journal, Calendar
 ![Planner Widgets](docs/assets/screenshots/planner-widgets.png)
 
 ### Dynamic Island (Collapsed & Expanded)
-Top-center capsule with a software-renderer-safe circular album artwork medallion (`Canvas`), expanding cleanly below the Top Rail into the Music Player, 10-band EQ, and CAVA spectrum bar.
+Top-center capsule with a software-renderer-safe circular album artwork medallion (`Canvas`), expanding cleanly below the Top Rail into the Music Player (with real-time synced lyrics & 10-band EQ), Pin/Keep-Open mode, Clipboard, Settings, and Power Menu.
 
 ![Dynamic Island](docs/assets/screenshots/dynamic-island.png)
 
@@ -58,7 +58,7 @@ Eight strictly lazy-loaded utilities inside a single overlay (shown here: Music,
 ![Utility Center](docs/assets/screenshots/utility-center.png)
 
 ### Widget Management, Resize Mode & Recovery
-Persistent Resize Mode (`−` / `+` step buttons, `⤢` toggle, unclipped `22×22` corner grips) and the Top Rail `+1 Hidden` recovery pill for restoring accidentally closed widgets.
+Persistent Resize Mode (`−` / `+` step buttons, `⤢` toggle, unclipped `22×22` corner grips) and safe widget visibility recovery via the Utility Center `Widgets` manager and `Settings` panel.
 
 ![Widget Management](docs/assets/screenshots/widget-management.png)
 
@@ -73,9 +73,9 @@ Per-monitor wallpaper assignment (`eDP-1`, `DP-1`, or `All`) backed by `awww 0.1
 
 ### Desktop Environment
 - **Canonical Hyprland 0.57.0 Lua Configuration** — Modular setup under `hyprland/modules/` (`environment`, `monitors`, `input`, `animations`, `window-rules`, `keybinds`, `autostart`, `theme`).
-- **Floating Top Rail** — Transparent 48 px per-monitor panel reserving an `exclusiveZone` of 48 px so maximized or tiled application tabs are never covered.
+- **Floating Top Rail** — Transparent 48 px per-monitor panel reserving an `exclusiveZone` of 48 px so maximized or tiled application tabs are never covered, featuring Workspace Indicator (left), Dynamic Island (center), and System Status + Clock & Date capsule (right).
 - **Workspace Indicator (1–5)** — Event-driven Hyprland IPC capsule showing active, occupied, empty, and cross-monitor states with direct Lua mouse click (`hl.dsp.focus`) and scroll-wheel workspace cycling.
-- **Dynamic Island** — Compact status/music pill with circular album artwork (and Cozy Retro vinyl fallback) that expands on click or IPC and closes on `Escape` or outside click (`HyprlandFocusGrab`).
+- **Dynamic Island** — Compact status/music pill with circular album artwork (and Cozy Retro vinyl fallback) that expands on click or IPC, supports a **Pin / Keep Open** mode (`󰐃 Pin`) so you can keep panels open while clicking/typing in other apps, and closes on `Escape` or outside click (`HyprlandFocusGrab`) when unpinned.
 - **Focus-Follows-Mouse** — Tuned for consistent Arch/Hyprland pointer focus across tiled windows, floating windows, and dual monitors (`follow_mouse = 1`, `mouse_refocus = true`, `float_switch_override_focus = 2`, `focus_on_close = 0`, `misc.mouse_move_focuses_monitor = true`, `layers.layers_hog_keyboard_focus = false`).
 - **Multi-Monitor Aware** — Independent Top Rail per screen, cursor-monitor Dynamic Island targeting, per-widget monitor switching (`⇄`), and independent wallpaper assignment for `DP-1` and `eDP-1`.
 
@@ -92,12 +92,12 @@ Per-monitor wallpaper assignment (`eDP-1`, `DP-1`, or `All`) backed by `awww 0.1
 - **Smooth Drag & Move** — Full-width top header drag strip (plus card frame margins and full top leather edge on Journal) using frame-paced commits (`28 ms` cadence) to avoid Wayland margin feedback jitter or flicker.
 - **Consistent Resize Controls & Resize Mode** — Toggle Resize Mode per widget (`⤢`), globally (`Super + Shift + D`), or from the Utility Center `Widgets` panel for persistent `−` / `+` step buttons and a `22×22` unclipped inside-corner drag grip.
 - **Widget Visibility & Safe Hide** — Clicking `×` hides a widget without deleting any notes, tasks, journal entries, or saved geometry.
-- **Widget Recovery** — Hidden widgets immediately surface a `+N Hidden` recovery pill on the Top Rail and can be restored individually or all at once via the Utility Center `Widgets` manager (or `quickshell ipc call dashboard showAll`) without creating duplicate instances.
+- **Widget Recovery** — Hidden widgets can be restored individually or all at once via the Utility Center `Widgets` manager, `Settings → Widgets`, or `quickshell ipc call dashboard showAll` without creating duplicate instances.
 - **Persistent Layout** — Per-widget monitor, position, size, and visibility are stored atomically in `widgets.json` and clamped below the 48 px Top Rail.
 
-### Utility Center (8 Lazy-Loaded Modules)
+### Utility Center & Integrated Overlays (Lazy-Loaded)
 All modules load strictly on demand via QML `Loader` and unload immediately when collapsed or switching tabs:
-- **Music & 10-Band Equalizer** — Native MPRIS playback controls, seekable progress bar, live CAVA audio spectrum visualizer, and real 10-band PipeWire/EasyEffects equalizer with built-in and custom presets.
+- **Music, Synced Lyrics & 10-Band Equalizer** — Native MPRIS playback controls, seekable progress bar, real-time synced/plain lyrics powered by LRCLIB + local XDG cache (`scripts/fetch-lyrics.py`) with D-Bus MPRIS position anchoring, click-to-seek lines, `±0.5s` offset nudge, and a real 10-band PipeWire/EasyEffects equalizer with built-in and custom presets.
 - **Application & File Search** — Native `.desktop` app launcher with real application icons, keyboard navigation, local recency ranking, and debounced on-demand file search (`scripts/search-files.py`).
 - **File Shelf** — Quick-access pin board for favorite files/folders (`file-shelf.json`, stores paths only), missing-path badges, `xdg-open`, and `wl-copy`.
 - **Task Manager** — On-demand `/proc` CPU/RAM history charts, per-process sparklines, sort/filter, and verified PID+`starttime` `SIGTERM`/`SIGKILL` confirmation (`scripts/proc-snapshot.py`, `scripts/proc-kill.py`).
@@ -105,6 +105,9 @@ All modules load strictly on demand via QML `Loader` and unload immediately when
 - **Wallpaper Manager** — Multi-monitor output selector (`eDP-1`, `DP-1`, `All`), live per-monitor previews, bundled Cozy Retro assets, and virtualized thumbnail grid (`cacheBuffer: 0`).
 - **Notifications** — Integrated `NotificationServer` with app grouping, actions, inline reply, Do Not Disturb, and bounded 50-item history (`notifications-history.json`, bodies never logged).
 - **Quick Controls** — Native PipeWire volume/mute, brightness (`brightnessctl`), UPower battery readout, NetworkManager Wi-Fi list/scan/connect/disconnect with masked transient password entry, and BlueZ paired/discovered device management.
+- **Clipboard History (`Super + C`)** — Lightweight Cozy Retro `cliphist` panel with instant keyboard focus, search, copy, delete, clear, and automatic `wl-paste --watch cliphist store` watcher recovery (`scripts/clipboard-helper.py`).
+- **Centralized Settings** — Lazy-loaded settings hub (`SettingsStore.qml` + `Settings.qml`) for Appearance, Desktop (Top Rail / Dynamic Island / Workspace / Dashboard toggles), Widgets, Clock (`12H`/`24H`, seconds, timezone), and Behavior, persisted atomically to `${XDG_CONFIG_HOME:-$HOME/.config}/arch-dotfiles/settings.json`.
+- **Power Menu (`Super + X`)** — Compact keyboard-navigable Lock, Suspend, Logout, Reboot, and Shutdown overlay with safety confirmation for destructive actions.
 
 ### Dynamic Theme
 - **Matugen 4.2.0 Integration** — Automatically extracts wallpaper tones into XDG cache (`colors.json` and `hyprland-colors.lua`) with SHA-256 deduplication, `flock` concurrency protection, atomic staging/rename, and automatic fallback preservation on failure.
@@ -138,10 +141,10 @@ Features degrade gracefully when optional packages are absent, but require them 
 |---|---|
 | Multi-monitor wallpaper switching & restore | `awww` (`0.12.1+`) |
 | Real 10-band audio equalizer | `easyeffects` |
-| Live Music audio spectrum visualizer | `cava` |
+| Synced music lyrics & local cache | `python` (stdlib only, no API key required) |
 | Google Calendar ICS sync & recurrence | `python`, `python-icalendar`, `python-dateutil` |
 | Pomodoro completion notifications | `libnotify` (`notify-send`) |
-| Screenshots & clipboard copy | `grim`, `slurp`, `wl-clipboard` (`wl-copy`) |
+| Screenshots & clipboard history | `grim`, `slurp`, `wl-clipboard` (`wl-copy`, `wl-paste`), `cliphist` |
 | Media key CLI & screen locking | `playerctl`, `hyprlock`, `hypridle` |
 | Optional CLI / linting tools | `bluez-utils`, `luacheck`, `stylua`, `jq`, `btop` |
 
@@ -247,10 +250,13 @@ systemd-run --user --collect --quiet --unit=arch-dotfiles-quickshell \
 - **Lock / Unlock a Widget:** Click the lock icon (`󰌿` / `󰌾`) in the widget header to prevent accidental dragging or resizing.
 - **Enter Resize Mode:** Click `⤢` on a single widget, press `Super + Shift + D` for global Resize Mode, or toggle **Resize Mode** in Utility Center → `Widgets`.
 - **Resize Widgets:** In Resize Mode, click **`−`** / **`+`** for crisp incremental resizing or drag the `22×22` bottom-right corner grip (`⤡`). Minimum/maximum bounds and screen edges are enforced automatically, and sizes persist across restarts.
-- **Hide & Recover Widgets:** Click `×` to hide a widget (all data remains intact). To bring it back, click the **`+N Hidden`** pill next to Dynamic Island on the Top Rail or open **Dynamic Island → `Widgets`** and click **Restore** or **Show All**.
+- **Hide & Recover Widgets:** Click `×` to hide a widget (all data remains intact). To bring it back, open **Dynamic Island → `Widgets`** (or **`Settings → Widgets`**) and click **Restore** or **Show All**.
+- **Top Rail Clock & Date:** Click the right-side clock/date capsule to toggle the Dashboard, or right-click it to switch between `12H` and `24H` time.
 
 ### Dynamic Island & Utility Center
 - **Open / Close:** Click the center Dynamic Island pill or press `Super + A`. Close with `Escape`, clicking outside the panel, or clicking **Collapse**.
+- **Pin / Keep Open:** Click **`󰐃 Pin`** in the Utility Center header to keep Dynamic Island pinned open on top while clicking or typing in other applications (ideal for following synced lyrics or monitoring tasks). Click **`Pinned`** again to unpin, or click **Collapse** to close immediately.
+- **Quick Panels:** Open **Widgets**, **Clipboard** (`Super + C`), **Settings**, or **Power Menu** (`Super + X`) directly from the header bar.
 - **Switch Utilities:** Click any tab in the 4×2 grid, use `Ctrl + Tab` / `Ctrl + Shift + Tab`, `Alt + Left/Right`, `Ctrl + 1`–`8`, or open a specific tab directly via Hyprland shortcuts (`Super + Space` for Search, `Super + M` for Music, etc.).
 
 ### Wallpaper & Dynamic Theme
@@ -275,7 +281,7 @@ systemd-run --user --collect --quiet --unit=arch-dotfiles-quickshell \
   2. Run `python3 scripts/sync-gcal.py` (or optionally enable [`scripts/systemd/arch-dotfiles-gcal-sync.timer`](scripts/systemd/arch-dotfiles-gcal-sync.timer) for 60-minute background sync).
 
 ### Utilities
-- **Music & Equalizer:** Switch between `Player` and `10-Band EQ` inside the Music tab. Choose a built-in preset (`Flat`, `Vocal`, `Bass Boost`, `Treble Boost`, `Pop`, `Rock`, `Classical`, `Podcast`), fine-tune the 10 bands, or save/delete custom presets (applies live via EasyEffects).
+- **Music, Synced Lyrics & Equalizer:** Switch between `Player` and `10-Band EQ` inside the Music tab. Lyrics fetch automatically on demand from LRCLIB, cache locally for instant offline replay, stay anchored to live D-Bus MPRIS playback position, support clicking any synced line to seek, and include `−` / `+` (`±0.5s`) sync offset tuning. In `10-Band EQ`, pick a built-in preset (`Flat`, `Vocal`, `Bass Boost`, `Treble Boost`, `Pop`, `Rock`, `Classical`, `Jazz`, `Podcast`), fine-tune the 10 bands, or save/delete custom presets (applies live via EasyEffects).
 - **Search:** Type to filter `.desktop` apps and user files simultaneously; use arrow keys and `Enter` to launch/open.
 - **File Shelf:** Paste a path (e.g. `~/Documents`) and click `Pin` to keep quick-open / copy-path shortcuts without duplicating files.
 - **Quick Controls:** Toggle/scan/connect Wi-Fi networks (password prompts stay masked and transient), pair/connect/disconnect Bluetooth devices, and adjust PipeWire volume or screen brightness.
@@ -329,6 +335,8 @@ Verified directly from [`hyprland/modules/keybinds.lua`](hyprland/modules/keybin
 | Shortcut | Action |
 |---|---|
 | `Super + A` | Toggle Dynamic Island |
+| `Super + C` | Toggle Cozy Retro **Clipboard History** (`cliphist`) |
+| `Super + X` | Toggle Cozy Retro **Power Menu** (Lock, Suspend, Logout, Reboot, Shutdown) |
 | `Super + Space` | Open Dynamic Island → **Search** |
 | `Super + M` | Open Dynamic Island → **Music** |
 | `Super + W` | Open Dynamic Island → **Wallpapers** |
@@ -360,9 +368,10 @@ Verified directly from [`hyprland/modules/keybinds.lua`](hyprland/modules/keybin
 
 | Data Type | XDG Location | Files |
 |---|---|---|
-| Productivity & utility data | `${XDG_DATA_HOME:-$HOME/.local/share}/arch-dotfiles/` | `widgets.json`, `todo.json`, `notes.json`, `agenda.json`, `file-shelf.json`, `notifications-history.json`, `journal/YYYY-MM-DD.json`, `screen-time/YYYY-MM-DD.json` |
+| Desktop preferences | `${XDG_CONFIG_HOME:-$HOME/.config}/arch-dotfiles/` | `settings.json`, `wallpapers.json` (optional) |
+| Productivity & utility data | `${XDG_DATA_HOME:-$HOME/.local/share}/arch-dotfiles/` | `widgets.json`, `todo.json`, `notes.json`, `agenda.json`, `file-shelf.json`, `notifications-history.json`, `equalizer.json`, `journal/YYYY-MM-DD.json`, `screen-time/YYYY-MM-DD.json` |
 | State & installer backups | `${XDG_STATE_HOME:-$HOME/.local/state}/arch-dotfiles/` | `pomodoro.json`, `gcal-sync-status.json`, `theme-state.json`, `selected-wallpaper.json`, `backups/<timestamp>/` |
-| Generated Matugen cache | `${XDG_CACHE_HOME:-$HOME/.cache}/arch-dotfiles/theme/` | `colors.json`, `hyprland-colors.lua` |
+| Generated Matugen & lyrics cache | `${XDG_CACHE_HOME:-$HOME/.cache}/arch-dotfiles/` | `theme/colors.json`, `theme/hyprland-colors.lua`, `lyrics/<hash>.json` |
 | Private secrets (`chmod 600`) | `${XDG_CONFIG_HOME:-$HOME/.config}/arch-dotfiles/secrets/` | `calendar-url` |
 
 ---
@@ -400,12 +409,14 @@ Because Cozy Retro Planner uses stepped zero-blur shadows and `Canvas` 2D clippi
   Run `./scripts/set-wallpaper.sh --force <image>` in a terminal to view validation messages. On invalid images or Matugen errors, the previous valid `colors.json` is preserved automatically.
 - **GNU Stow reports conflicts:**
   Run `./install.sh` (dry-run) to list conflicting paths, then `./install.sh --backup-conflicts --install all` to move conflicting targets into a timestamped backup safely.
-- **Audio equalizer or visualizer inactive:**
-  Verify `easyeffects` and `cava` are installed and run `python3 scripts/apply-equalizer.py --probe`. Ensure `easyeffects --service-mode` is running in your PipeWire session.
+- **Audio equalizer inactive:**
+  Verify `easyeffects` is installed and run `python3 scripts/apply-equalizer.py --probe`. Ensure `easyeffects --service-mode` is running in your PipeWire session.
+- **Clipboard history empty on `Super + C`:**
+  Verify `wl-clipboard` and `cliphist` are installed and that the user watchers are active (`systemctl --user status arch-dotfiles-cliphist-text arch-dotfiles-cliphist-image`). Opening `Super + C` also auto-starts missing watchers on Wayland sessions.
 - **Wi-Fi or Bluetooth lists empty in Quick Controls:**
   Verify `NetworkManager.service` and `bluetooth.service` are enabled/active (`systemctl status NetworkManager bluetooth`).
 - **Accidentally hid a widget or cannot move it:**
-  Click the **`+N Hidden`** pill on the Top Rail or open **Dynamic Island → `Widgets`** → **Show All** (or run `quickshell ipc call dashboard showAll`). If a widget won't move, verify its header lock icon (`󰌾`) is unlocked.
+  Open **Dynamic Island → `Widgets`** (or **`Settings → Widgets`**) → **Show All** (or run `quickshell ipc call dashboard showAll`). If a widget won't move, verify its header lock icon (`󰌾`) is unlocked.
 
 ---
 
@@ -451,8 +462,8 @@ arch-dotfiles/
 │   ├── shell.qml
 │   ├── assets/cozy-retro/           # Bundled 1920x1080 Cozy Retro wallpapers
 │   ├── dashboard/                   # DashboardCore, WidgetContainer + 7 productivity widgets
-│   ├── utility/                     # Island, WorkspaceIndicator, SystemStatus + 8 lazy utilities
-│   ├── services/                    # Reactive stores (Layout, Clock, Todo, Notes, Journal, Pomodoro, Calendar, Music, Equalizer, FileShelf, ScreenTime, Notifications, SystemStatus)
+│   ├── utility/                     # Island, WorkspaceIndicator, SystemStatus, 8 lazy utilities + Clipboard, Settings, PowerMenu
+│   ├── services/                    # Reactive stores (Settings, Layout, Clock, Todo, Notes, Journal, Pomodoro, Calendar, Music, Equalizer, FileShelf, ScreenTime, Notifications, SystemStatus)
 │   └── themes/                      # RetroTokens, PaperCard, Theme (Matugen hot-reload)
 ├── matugen/                         # Matugen 4.2.0 config & templates
 │   ├── config.toml
@@ -462,6 +473,8 @@ arch-dotfiles/
 │   ├── restore-wallpapers.sh        # One-shot per-monitor startup wallpaper restore
 │   ├── list-wallpapers.py           # Bundled + user wallpaper scanner
 │   ├── apply-equalizer.py           # PipeWire / EasyEffects 10-band EQ controller
+│   ├── fetch-lyrics.py              # On-demand LRCLIB synced/plain lyrics fetcher & cache
+│   ├── clipboard-helper.py          # cliphist list/copy/delete/clear + watcher ensure helper
 │   ├── sync-gcal.py                 # Private read-only ICS calendar sync
 │   ├── screen-time-history.py       # Multi-day screen time analytics aggregator
 │   ├── proc-snapshot.py             # Direct /proc CPU/RAM/process sampler
@@ -483,6 +496,6 @@ arch-dotfiles/
   - [Quickshell](https://quickshell.outfoxxed.me/) (`0.3.2`, Qt6/QML)
   - [Matugen](https://github.com/InioX/matugen) (`4.2.0`)
   - [awww](https://codeberg.org/LGFae/awww) (`0.12.1`)
-  - [EasyEffects](https://github.com/wwmm/easyeffects) & [CAVA](https://github.com/karlstav/cava)
+  - [EasyEffects](https://github.com/wwmm/easyeffects), [LRCLIB](https://lrclib.net/), & [cliphist](https://github.com/sentriz/cliphist)
   - [GNU Stow](https://www.gnu.org/software/stow/)
   - Visual design language and Cozy Retro wallpaper explorations created with Google Stitch; typography via JetBrainsMono Nerd Font, Google Sans, and Noto Sans.

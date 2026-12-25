@@ -30,4 +30,19 @@ ShellRoot {
             });
         }
     }
+
+    // Centralized SettingsStore IPC:
+    //   qs ipc call settings status|reset
+    IpcHandler {
+        target: "settings"
+        function reset(): void { SettingsStore.resetDefaults(); }
+        function status(): string {
+            return JSON.stringify({
+                loaded: SettingsStore.loaded,
+                corrupted: SettingsStore.corrupted,
+                path: SettingsStore.settingsPath,
+                preferences: SettingsStore.exportSnapshot()
+            });
+        }
+    }
 }

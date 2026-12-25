@@ -5,6 +5,7 @@ import QtQuick.Layouts
 import Quickshell
 import Quickshell.Hyprland
 import "../themes"
+import "../services"
 
 // Floating Cozy Retro Hyprland Workspace Indicator (1..5) for a single monitor.
 // Visual Source of Truth: Stitch `a._desktop_overview_1920x1080` & `b_c._workspace_indicator_widget_states`
@@ -183,6 +184,7 @@ PaperCard {
 
     // Scroll anywhere on the pill to cycle workspaces on this monitor
     WheelHandler {
+        enabled: SettingsStore.workspaceScrollEnabled
         acceptedDevices: PointerDevice.Mouse | PointerDevice.TouchPad
         onWheel: function(event) {
             if (event.angleDelta.y !== 0) {
@@ -198,7 +200,7 @@ PaperCard {
 
         // Monitor label prefix (e.g. "eDP-1" / "DP-1")
         Text {
-            visible: root.monitorName.length > 0
+            visible: SettingsStore.workspaceShowMonitorLabel && root.monitorName.length > 0
             text: root.monitorName
             color: root.monitorFocused ? RetroTokens.textPrimary : RetroTokens.textMuted
             font.family: RetroTokens.fontMono
@@ -210,7 +212,7 @@ PaperCard {
 
         // Hairline vertical separator
         Rectangle {
-            visible: root.monitorName.length > 0
+            visible: SettingsStore.workspaceShowMonitorLabel && root.monitorName.length > 0
             Layout.preferredWidth: 1
             Layout.preferredHeight: 14
             Layout.rightMargin: 2

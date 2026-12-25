@@ -16,7 +16,7 @@ import "../services"
 // - Full keyboard navigation (Up/Down/Left/Right, Enter to launch, Escape to close).
 // - Lightweight recent/frequent launch ranking persisted locally (zero daemon).
 // - Preserves on-demand user file search (`scripts/search-files.py`) & Shelf pinning.
-Item {
+FocusScope {
     id: root
 
     signal requestClose()
@@ -306,6 +306,7 @@ Item {
 
                     TextInput {
                         id: searchInput
+                        focus: true
                         Layout.fillWidth: true
                         verticalAlignment: TextInput.AlignVCenter
                         color: RetroTokens.textPrimary

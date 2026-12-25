@@ -1,6 +1,7 @@
 pragma Singleton
 
 import QtQuick
+import "../services"
 
 // Global Design System Tokens — Cozy Retro Planner ("Komorebi")
 // Derived verbatim from Google Stitch visual source of truth, harmonized
@@ -11,15 +12,18 @@ QtObject {
     id: root
 
     // Blend a Cozy Retro base token with a live Matugen tone only when a valid
-    // Matugen palette is loaded. Calibrated weights guarantee readable ink/paper
-    // contrast even on extreme dark, bright, or high-saturation wallpapers.
+    // Matugen palette is loaded and user harmony is enabled via SettingsStore.
+    // Calibrated weights + hard ceiling guarantee readable ink/paper contrast
+    // even on extreme dark, bright, or high-saturation wallpapers.
     function harmonize(baseColor, dynamicColor, weight) {
-        if (!Theme.matugenLoaded || weight <= 0) {
+        if (!Theme.matugenLoaded || !SettingsStore.dynamicThemeHarmony || weight <= 0) {
             return baseColor;
         }
         const b = Qt.color(baseColor);
         const d = Qt.color(dynamicColor);
-        const w = Math.max(0.0, Math.min(1.0, weight));
+        const scaled = weight * SettingsStore.themeHarmonyStrength;
+        const cap = weight <= 0.25 ? 0.32 : 0.65;
+        const w = Math.max(0.0, Math.min(cap, scaled));
         return Qt.rgba(
             b.r + (d.r - b.r) * w,
             b.g + (d.g - b.g) * w,
@@ -163,9 +167,9 @@ QtObject {
     readonly property color shadowColorFar: Qt.rgba(0.196, 0.125, 0.067, 0.07)
 
     // =========================================================================
-    // 6. Motion Tokens (Lightweight State Transitions Only)
+    // 6. Motion Tokens (Lightweight State Transitions — Respects SettingsStore)
     // =========================================================================
-    readonly property int durationState: 120
-    readonly property int durationEnter: 220
-    readonly property int durationExit: 160
+    readonly property int durationState: SettingsStore.animationsEnabled ? 120 : 0
+    readonly property int durationEnter: SettingsStore.animationsEnabled ? 220 : 0
+    readonly property int durationExit: SettingsStore.animationsEnabled ? 160 : 0
 }

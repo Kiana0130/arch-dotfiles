@@ -25,10 +25,14 @@ Scope {
     id: root
 
     property bool expanded: false
+    property bool keepOpen: false
     property bool overlayVisible: false
     property bool visualExpanded: false
     property bool activeTabReady: false
     property bool widgetsManagerOpen: false
+    property bool clipboardOpen: false
+    property bool settingsOpen: false
+    property bool powerMenuOpen: false
     property string activeTab: "music"
     property var pinnedScreen: null
 
@@ -69,6 +73,10 @@ Scope {
     }
 
     function stepTab(delta) {
+        root.widgetsManagerOpen = false;
+        root.clipboardOpen = false;
+        root.settingsOpen = false;
+        root.powerMenuOpen = false;
         const count = root.utilityTabs.length;
         const nextIdx = (root.activeTabIndex() + delta + count) % count;
         root.activeTab = root.utilityTabs[nextIdx].id;
@@ -76,18 +84,23 @@ Scope {
 
     function selectTabByIndex(idx) {
         if (idx >= 0 && idx < root.utilityTabs.length) {
+            root.widgetsManagerOpen = false;
+            root.clipboardOpen = false;
+            root.settingsOpen = false;
+            root.powerMenuOpen = false;
             root.activeTab = root.utilityTabs[idx].id;
         }
     }
 
-    function formatHeaderClock(dateObj) {
+    function formatHeaderClock(dateObj, use24) {
         if (!dateObj || isNaN(dateObj.getTime())) {
             return "--:--";
         }
+        const is24 = (use24 !== undefined) ? use24 : ClockStore.use24Hour;
         let h = dateObj.getHours();
         const m = dateObj.getMinutes();
         const mm = m < 10 ? ("0" + m) : String(m);
-        if (ClockStore.use24Hour) {
+        if (is24) {
             const hh24 = h < 10 ? ("0" + h) : String(h);
             return hh24 + ":" + mm;
         }
@@ -96,6 +109,15 @@ Scope {
         if (h === 0) h = 12;
         const hh12 = h < 10 ? ("0" + h) : String(h);
         return hh12 + ":" + mm + suffix;
+    }
+
+    function formatRailDate(dateObj) {
+        if (!dateObj || isNaN(dateObj.getTime())) {
+            return "---, --- --";
+        }
+        const days = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
+        const months = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+        return days[dateObj.getDay()] + ", " + months[dateObj.getMonth()] + " " + dateObj.getDate();
     }
 
     function resolveFocusedScreen() {
@@ -133,15 +155,25 @@ Scope {
 
     function toggleOnScreen(scr) {
         if (root.expanded) {
-            root.collapse();
+            if (root.keepOpen) {
+                return;
+            }
+            root.collapse(false);
         } else {
             root.openOnScreen(scr);
         }
     }
 
-    function collapse() {
+    function collapse(force) {
+        if (root.keepOpen && force !== true) {
+            return;
+        }
+        root.keepOpen = false;
         expandAnimTrigger.stop();
         root.widgetsManagerOpen = false;
+        root.clipboardOpen = false;
+        root.settingsOpen = false;
+        root.powerMenuOpen = false;
         if (!root.expanded && !root.overlayVisible) {
             return;
         }
@@ -152,7 +184,10 @@ Scope {
 
     function toggle() {
         if (root.expanded) {
-            root.collapse();
+            if (root.keepOpen) {
+                return;
+            }
+            root.collapse(false);
         } else {
             root.expand();
         }
@@ -164,6 +199,9 @@ Scope {
 
     function openTabOnScreen(tabId, scr) {
         root.widgetsManagerOpen = false;
+        root.clipboardOpen = false;
+        root.settingsOpen = false;
+        root.powerMenuOpen = false;
         for (let i = 0; i < root.utilityTabs.length; i++) {
             if (root.utilityTabs[i].id === tabId) {
                 root.activeTab = tabId;
@@ -174,14 +212,65 @@ Scope {
     }
 
     function openWidgetsManagerOnScreen(scr) {
+        root.clipboardOpen = false;
+        root.settingsOpen = false;
+        root.powerMenuOpen = false;
         root.widgetsManagerOpen = true;
         root._openOnTarget(scr);
     }
 
-    // Minute-precision native clock active ONLY while expanded Utility Center is open
+    function openClipboardOnScreen(scr) {
+        root.widgetsManagerOpen = false;
+        root.settingsOpen = false;
+        root.powerMenuOpen = false;
+        root.clipboardOpen = true;
+        root._openOnTarget(scr);
+    }
+
+    function toggleClipboardOnScreen(scr) {
+        if (root.expanded && root.clipboardOpen) {
+            root.collapse(false);
+        } else {
+            root.openClipboardOnScreen(scr);
+        }
+    }
+
+    function openSettingsOnScreen(scr) {
+        root.widgetsManagerOpen = false;
+        root.clipboardOpen = false;
+        root.powerMenuOpen = false;
+        root.settingsOpen = true;
+        root._openOnTarget(scr);
+    }
+
+    function toggleSettingsOnScreen(scr) {
+        if (root.expanded && root.settingsOpen) {
+            root.collapse(false);
+        } else {
+            root.openSettingsOnScreen(scr);
+        }
+    }
+
+    function openPowerOnScreen(scr) {
+        root.widgetsManagerOpen = false;
+        root.clipboardOpen = false;
+        root.settingsOpen = false;
+        root.powerMenuOpen = true;
+        root._openOnTarget(scr);
+    }
+
+    function togglePowerOnScreen(scr) {
+        if (root.expanded && root.powerMenuOpen) {
+            root.collapse(false);
+        } else {
+            root.openPowerOnScreen(scr);
+        }
+    }
+
+    // Single minute-precision native clock shared by Top Rail & Utility Center header (zero polling)
     SystemClock {
         id: headerClock
-        enabled: root.expanded
+        enabled: SettingsStore.topRailVisible || root.expanded
         precision: SystemClock.Minutes
     }
 
@@ -193,7 +282,11 @@ Scope {
         onTriggered: {
             if (root.expanded) {
                 root.visualExpanded = true;
-                shellContainer.forceActiveFocus();
+                if (root.widgetsManagerOpen) {
+                    shellContainer.forceActiveFocus();
+                } else {
+                    expandedPanelLoader.forceActiveFocus();
+                }
             }
         }
     }
@@ -212,18 +305,34 @@ Scope {
     }
 
     // Hyprland shortcut IPC (preserved intact):
-    //   qs ipc call island toggle|open|close|openTab <tabId>|status
+    //   qs ipc call island toggle|open|close|openTab <tabId>|openClipboard|toggleClipboard|openSettings|toggleSettings|openPower|togglePower|status
     IpcHandler {
         target: "island"
         function toggle(): void { root.toggle(); }
         function open(): void { root.expand(); }
-        function close(): void { root.collapse(); }
+        function close(): void { root.collapse(true); }
+        function togglePin(): void { root.keepOpen = !root.keepOpen; }
         function openTab(tabId: string): void { root.openTab(tabId); }
+        function openClipboard(): void { root.openClipboardOnScreen(null); }
+        function toggleClipboard(): void { root.toggleClipboardOnScreen(null); }
+        function openSettings(): void { root.openSettingsOnScreen(null); }
+        function toggleSettings(): void { root.toggleSettingsOnScreen(null); }
+        function openPower(): void { root.openPowerOnScreen(null); }
+        function togglePower(): void { root.togglePowerOnScreen(null); }
         function status(): string {
             return JSON.stringify({
                 expanded: root.expanded,
+                keepOpen: root.keepOpen,
+                clipboardOpen: root.clipboardOpen,
+                settingsOpen: root.settingsOpen,
+                powerMenuOpen: root.powerMenuOpen,
+                widgetsManagerOpen: root.widgetsManagerOpen,
                 activeTab: root.activeTab,
-                activeSource: root.expanded ? root.currentTabSource() : "",
+                activeSource: root.expanded
+                    ? (root.powerMenuOpen
+                        ? "PowerMenu.qml"
+                        : (root.settingsOpen ? "Settings.qml" : (root.clipboardOpen ? "Clipboard.qml" : root.currentTabSource())))
+                    : "",
                 panelLoaded: expandedPanelLoader.item !== null,
                 tabLoaded: expandedPanelLoader.item !== null && root.activeTabReady,
                 musicPlaying: MusicService.isPlaying,
@@ -327,7 +436,7 @@ Scope {
                 && root.activeScreen.name === railWindow.modelData.name
 
             screen: railWindow.modelData
-            visible: true
+            visible: SettingsStore.topRailVisible
             color: "transparent"
             implicitHeight: root.topRailHeight
 
@@ -366,6 +475,7 @@ Scope {
                 // CENTER: Cozy Retro Dynamic Island Pill (primary visual focal point)
                 PaperCard {
                     id: centerPill
+                    visible: SettingsStore.dynamicIslandVisible
                     readonly property bool hovered: pillMouse.containsMouse
 
                     anchors.horizontalCenter: parent.horizontalCenter
@@ -587,12 +697,16 @@ Scope {
                             color: RetroTokens.outlineVariant
                         }
 
-                        // Compact analog EQ glyph when playing or expand chevron when idle
+                        // Compact pin / playing / expand glyph
                         Text {
-                            text: MusicService.isPlaying
-                                ? "󰝚"
-                                : (railWindow.expandedOnThisMonitor ? "󰅃" : "󰅀")
-                            color: MusicService.isPlaying ? RetroTokens.caramel : RetroTokens.textMuted
+                            text: (root.keepOpen && railWindow.expandedOnThisMonitor)
+                                ? "󰐃"
+                                : (MusicService.isPlaying
+                                    ? "󰝚"
+                                    : (railWindow.expandedOnThisMonitor ? "󰅃" : "󰅀"))
+                            color: (root.keepOpen && railWindow.expandedOnThisMonitor)
+                                ? RetroTokens.secondary
+                                : (MusicService.isPlaying ? RetroTokens.caramel : RetroTokens.textMuted)
                             font.family: RetroTokens.fontMono
                             font.pixelSize: 13
                         }
@@ -632,61 +746,79 @@ Scope {
                     }
                 }
 
-                // Subtle Cozy Retro widget recovery chip (appears ONLY if widgets/dashboard are hidden)
-                PaperCard {
-                    id: recoverWidgetsChip
-                    visible: LayoutStore.hiddenWidgetCount > 0 || !LayoutStore.dashboardVisible
-                    readonly property bool hovered: recoverMouse.containsMouse
-
-                    anchors.left: centerPill.right
-                    anchors.leftMargin: 8
-                    anchors.verticalCenter: parent.verticalCenter
-                    implicitWidth: recoverRow.implicitWidth + 16
-                    implicitHeight: 32
-                    elevated: true
-                    cardColor: recoverWidgetsChip.hovered ? RetroTokens.mustard : RetroTokens.stickyCream
-                    borderColor: RetroTokens.primary
-                    borderWidth: RetroTokens.borderHairline
-                    cardRadius: 16
-                    contentPadding: 0
-
-                    RowLayout {
-                        id: recoverRow
-                        anchors.centerIn: parent
-                        spacing: 4
-
-                        Text {
-                            text: "󰕰"
-                            color: RetroTokens.primary
-                            font.family: RetroTokens.fontMono
-                            font.pixelSize: 12
-                        }
-
-                        Text {
-                            text: !LayoutStore.dashboardVisible
-                                ? "Widgets Off"
-                                : ("+" + LayoutStore.hiddenWidgetCount + " Hidden")
-                            color: RetroTokens.primary
-                            font.family: RetroTokens.fontLabel
-                            font.pixelSize: 10
-                            font.bold: true
-                        }
-                    }
-
-                    MouseArea {
-                        id: recoverMouse
-                        anchors.fill: parent
-                        hoverEnabled: true
-                        cursorShape: Qt.PointingHandCursor
-                        onClicked: root.openWidgetsManagerOnScreen(railWindow.screen)
-                    }
-                }
-
-                // RIGHT: System Status (Wi-Fi, Bluetooth, Volume, Battery)
-                SystemStatus {
+                // RIGHT: System Status + Cozy Retro Clock & Date Capsule
+                RowLayout {
                     anchors.right: parent.right
                     anchors.verticalCenter: parent.verticalCenter
-                    onOpenControlsRequested: root.openTabOnScreen("controls", railWindow.screen)
+                    spacing: RetroTokens.spaceSm
+
+                    SystemStatus {
+                        onOpenControlsRequested: root.openTabOnScreen("controls", railWindow.screen)
+                    }
+
+                    PaperCard {
+                        id: railClockCard
+                        readonly property bool hovered: railClockMouse.containsMouse
+
+                        implicitWidth: railClockRow.implicitWidth + 18
+                        implicitHeight: 36
+                        elevated: true
+                        cardColor: railClockCard.hovered ? RetroTokens.stickyCream : RetroTokens.surfaceBright
+                        borderColor: railClockCard.hovered ? RetroTokens.primary : RetroTokens.primaryContainer
+                        borderWidth: RetroTokens.borderCard
+                        cardRadius: 18
+                        contentPadding: 0
+
+                        RowLayout {
+                            id: railClockRow
+                            anchors.centerIn: parent
+                            spacing: 6
+
+                            Text {
+                                text: "󰥔"
+                                color: RetroTokens.secondary
+                                font.family: RetroTokens.fontMono
+                                font.pixelSize: 12
+                            }
+
+                            Text {
+                                text: root.formatHeaderClock(headerClock.date, ClockStore.use24Hour)
+                                color: RetroTokens.textPrimary
+                                font.family: RetroTokens.fontMono
+                                font.pixelSize: RetroTokens.textMonoSm
+                                font.bold: true
+                            }
+
+                            Rectangle {
+                                Layout.preferredWidth: 1
+                                Layout.preferredHeight: 13
+                                color: RetroTokens.outlineVariant
+                            }
+
+                            Text {
+                                text: root.formatRailDate(headerClock.date)
+                                color: RetroTokens.textMuted
+                                font.family: RetroTokens.fontLabel
+                                font.pixelSize: RetroTokens.textLabelSm
+                                font.weight: Font.Medium
+                            }
+                        }
+
+                        MouseArea {
+                            id: railClockMouse
+                            anchors.fill: parent
+                            hoverEnabled: true
+                            acceptedButtons: Qt.LeftButton | Qt.RightButton
+                            cursorShape: Qt.PointingHandCursor
+                            onClicked: function(mouse) {
+                                if (mouse.button === Qt.RightButton) {
+                                    ClockStore.toggle24Hour();
+                                } else {
+                                    LayoutStore.toggleDashboardVisible();
+                                }
+                            }
+                        }
+                    }
                 }
             }
         }
@@ -710,7 +842,13 @@ Scope {
         WlrLayershell.layer: WlrLayer.Overlay
         WlrLayershell.namespace: "arch-dotfiles-island"
         WlrLayershell.exclusionMode: ExclusionMode.Ignore
-        WlrLayershell.keyboardFocus: root.expanded ? WlrKeyboardFocus.OnDemand : WlrKeyboardFocus.None
+        // Exclusive keyboard focus ONLY while open and unpinned; when pinned (keepOpen),
+        // switch to OnDemand so other windows can receive clicks & typing while Island stays open.
+        WlrLayershell.keyboardFocus: root.expanded
+            ? (root.keepOpen
+                ? WlrKeyboardFocus.OnDemand
+                : (SettingsStore.islandExclusiveFocus ? WlrKeyboardFocus.Exclusive : WlrKeyboardFocus.OnDemand))
+            : WlrKeyboardFocus.None
         WlrLayershell.anchors {
             top: true
         }
@@ -718,12 +856,12 @@ Scope {
             top: 52
         }
 
-        // Close on outside click without a fullscreen input-blocking overlay
+        // Close on outside click without a fullscreen input-blocking overlay (disabled when pinned)
         HyprlandFocusGrab {
             id: focusGrab
             windows: [expandedWindow]
-            active: root.expanded
-            onCleared: root.collapse()
+            active: root.expanded && !root.keepOpen
+            onCleared: root.collapse(false)
         }
 
         // Smooth drop-and-expand Cozy Retro PaperCard below the Top Rail pill
@@ -754,7 +892,7 @@ Scope {
             }
 
             focus: root.expanded
-            Keys.onEscapePressed: root.collapse()
+            Keys.onEscapePressed: root.collapse(false)
             Keys.onPressed: function(event) {
                 if (event.modifiers & Qt.ControlModifier) {
                     if (event.key === Qt.Key_Tab) {
@@ -789,7 +927,7 @@ Scope {
             Component {
                 id: expandedPanelComponent
 
-                Item {
+                FocusScope {
                     id: expandedPanelRoot
                     readonly property bool tabReady: activeTabLoader.status === Loader.Ready && activeTabLoader.item !== null
                     onTabReadyChanged: root.activeTabReady = tabReady
@@ -837,7 +975,7 @@ Scope {
                                     id: monBadgeTxt
                                     anchors.centerIn: parent
                                     text: root.activeScreenName.length > 0
-                                        ? ("Quickshell • " + root.activeScreenName)
+                                        ? root.activeScreenName
                                         : "Quickshell"
                                     color: RetroTokens.textMuted
                                     font.family: RetroTokens.fontMono
@@ -894,7 +1032,158 @@ Scope {
                                     anchors.fill: parent
                                     hoverEnabled: true
                                     cursorShape: Qt.PointingHandCursor
-                                    onClicked: root.widgetsManagerOpen = !root.widgetsManagerOpen
+                                    onClicked: {
+                                        root.clipboardOpen = false;
+                                        root.settingsOpen = false;
+                                        root.powerMenuOpen = false;
+                                        root.widgetsManagerOpen = !root.widgetsManagerOpen;
+                                    }
+                                }
+                            }
+
+                            // Lightweight Clipboard Manager toggle pill (Super + C)
+                            Rectangle {
+                                id: clipHeaderBtn
+                                readonly property bool hovered: clipHeaderMouse.containsMouse
+
+                                implicitWidth: clipHeaderRow.implicitWidth + 14
+                                implicitHeight: 24
+                                radius: RetroTokens.radiusSm
+                                color: root.clipboardOpen
+                                    ? RetroTokens.mustard
+                                    : (clipHeaderBtn.hovered ? RetroTokens.surfaceContainerHigh : RetroTokens.surfaceContainer)
+                                border.width: RetroTokens.borderHairline
+                                border.color: (root.clipboardOpen || clipHeaderBtn.hovered)
+                                    ? RetroTokens.primary
+                                    : RetroTokens.outlineVariant
+
+                                Behavior on color { ColorAnimation { duration: RetroTokens.durationState } }
+
+                                RowLayout {
+                                    id: clipHeaderRow
+                                    anchors.centerIn: parent
+                                    spacing: 4
+
+                                    Text {
+                                        text: "󰅌"
+                                        color: root.clipboardOpen ? RetroTokens.primary : RetroTokens.textPrimary
+                                        font.family: RetroTokens.fontMono
+                                        font.pixelSize: 11
+                                    }
+
+                                    Text {
+                                        text: "Clipboard"
+                                        color: root.clipboardOpen ? RetroTokens.primary : RetroTokens.textPrimary
+                                        font.family: RetroTokens.fontLabel
+                                        font.pixelSize: RetroTokens.textLabelSm
+                                        font.bold: root.clipboardOpen
+                                    }
+                                }
+
+                                MouseArea {
+                                    id: clipHeaderMouse
+                                    anchors.fill: parent
+                                    hoverEnabled: true
+                                    cursorShape: Qt.PointingHandCursor
+                                    onClicked: {
+                                        root.widgetsManagerOpen = false;
+                                        root.settingsOpen = false;
+                                        root.powerMenuOpen = false;
+                                        root.clipboardOpen = !root.clipboardOpen;
+                                    }
+                                }
+                            }
+
+                            // Centralized Settings toggle pill (Phase 8)
+                            Rectangle {
+                                id: settingsHeaderBtn
+                                readonly property bool hovered: settingsHeaderMouse.containsMouse
+
+                                implicitWidth: settingsHeaderRow.implicitWidth + 14
+                                implicitHeight: 24
+                                radius: RetroTokens.radiusSm
+                                color: root.settingsOpen
+                                    ? RetroTokens.mustard
+                                    : (settingsHeaderBtn.hovered ? RetroTokens.surfaceContainerHigh : RetroTokens.surfaceContainer)
+                                border.width: RetroTokens.borderHairline
+                                border.color: (root.settingsOpen || settingsHeaderBtn.hovered)
+                                    ? RetroTokens.primary
+                                    : RetroTokens.outlineVariant
+
+                                Behavior on color { ColorAnimation { duration: RetroTokens.durationState } }
+
+                                RowLayout {
+                                    id: settingsHeaderRow
+                                    anchors.centerIn: parent
+                                    spacing: 4
+
+                                    Text {
+                                        text: "󰒓"
+                                        color: root.settingsOpen ? RetroTokens.primary : RetroTokens.textPrimary
+                                        font.family: RetroTokens.fontMono
+                                        font.pixelSize: 11
+                                    }
+
+                                    Text {
+                                        text: "Settings"
+                                        color: root.settingsOpen ? RetroTokens.primary : RetroTokens.textPrimary
+                                        font.family: RetroTokens.fontLabel
+                                        font.pixelSize: RetroTokens.textLabelSm
+                                        font.bold: root.settingsOpen
+                                    }
+                                }
+
+                                MouseArea {
+                                    id: settingsHeaderMouse
+                                    anchors.fill: parent
+                                    hoverEnabled: true
+                                    cursorShape: Qt.PointingHandCursor
+                                    onClicked: {
+                                        root.widgetsManagerOpen = false;
+                                        root.clipboardOpen = false;
+                                        root.powerMenuOpen = false;
+                                        root.settingsOpen = !root.settingsOpen;
+                                    }
+                                }
+                            }
+
+                            // Compact Power Menu button (Super + X)
+                            Rectangle {
+                                id: powerHeaderBtn
+                                readonly property bool hovered: powerHeaderMouse.containsMouse
+
+                                implicitWidth: 26
+                                implicitHeight: 24
+                                radius: RetroTokens.radiusSm
+                                color: root.powerMenuOpen
+                                    ? RetroTokens.errorContainer
+                                    : (powerHeaderBtn.hovered ? RetroTokens.errorContainer : RetroTokens.surfaceContainer)
+                                border.width: RetroTokens.borderHairline
+                                border.color: (root.powerMenuOpen || powerHeaderBtn.hovered)
+                                    ? RetroTokens.error
+                                    : RetroTokens.outlineVariant
+
+                                Behavior on color { ColorAnimation { duration: RetroTokens.durationState } }
+
+                                Text {
+                                    anchors.centerIn: parent
+                                    text: "󰐥"
+                                    color: (root.powerMenuOpen || powerHeaderBtn.hovered) ? RetroTokens.error : RetroTokens.terracotta
+                                    font.family: RetroTokens.fontMono
+                                    font.pixelSize: 12
+                                }
+
+                                MouseArea {
+                                    id: powerHeaderMouse
+                                    anchors.fill: parent
+                                    hoverEnabled: true
+                                    cursorShape: Qt.PointingHandCursor
+                                    onClicked: {
+                                        root.widgetsManagerOpen = false;
+                                        root.clipboardOpen = false;
+                                        root.settingsOpen = false;
+                                        root.powerMenuOpen = !root.powerMenuOpen;
+                                    }
                                 }
                             }
 
@@ -902,14 +1191,60 @@ Scope {
 
                             // Header time readout (minute-precision, active only when open)
                             Text {
-                                text: root.formatHeaderClock(headerClock.date)
+                                text: root.formatHeaderClock(headerClock.date, ClockStore.use24Hour)
                                 color: RetroTokens.textPrimary
                                 font.family: RetroTokens.fontMono
                                 font.pixelSize: RetroTokens.textMonoMd
                                 font.weight: Font.DemiBold
                             }
 
-                            // Collapse pill button
+                            // Keep Open (Pin) toggle button — prevents outside clicks / Escape from closing Island
+                            Rectangle {
+                                id: pinIslandBtn
+                                readonly property bool hovered: pinIslandMouse.containsMouse
+
+                                implicitWidth: pinIslandRow.implicitWidth + 14
+                                implicitHeight: 28
+                                radius: 14
+                                color: root.keepOpen
+                                    ? RetroTokens.mustard
+                                    : (pinIslandBtn.hovered ? RetroTokens.surfaceContainerHigh : RetroTokens.surfaceContainer)
+                                border.width: RetroTokens.borderHairline
+                                border.color: (root.keepOpen || pinIslandBtn.hovered) ? RetroTokens.primary : RetroTokens.outline
+
+                                Behavior on color { ColorAnimation { duration: RetroTokens.durationState } }
+
+                                RowLayout {
+                                    id: pinIslandRow
+                                    anchors.centerIn: parent
+                                    spacing: 4
+
+                                    Text {
+                                        text: "󰐃"
+                                        color: root.keepOpen ? RetroTokens.primary : RetroTokens.textMuted
+                                        font.family: RetroTokens.fontMono
+                                        font.pixelSize: 12
+                                    }
+
+                                    Text {
+                                        text: root.keepOpen ? "Pinned" : "Pin"
+                                        color: root.keepOpen ? RetroTokens.primary : RetroTokens.textPrimary
+                                        font.family: RetroTokens.fontLabel
+                                        font.pixelSize: RetroTokens.textLabelSm
+                                        font.bold: root.keepOpen
+                                    }
+                                }
+
+                                MouseArea {
+                                    id: pinIslandMouse
+                                    anchors.fill: parent
+                                    hoverEnabled: true
+                                    cursorShape: Qt.PointingHandCursor
+                                    onClicked: root.keepOpen = !root.keepOpen
+                                }
+                            }
+
+                            // Collapse pill button (explicitly unpins & closes even while pinned)
                             Rectangle {
                                 id: collapseBtn
                                 readonly property bool hovered: collapseMouse.containsMouse
@@ -949,7 +1284,7 @@ Scope {
                                     anchors.fill: parent
                                     hoverEnabled: true
                                     cursorShape: Qt.PointingHandCursor
-                                    onClicked: root.collapse()
+                                    onClicked: root.collapse(true)
                                 }
                             }
                         }
@@ -977,7 +1312,7 @@ Scope {
                                     delegate: Rectangle {
                                         id: tabChip
                                         required property var modelData
-                                        readonly property bool selected: root.activeTab === modelData.id
+                                        readonly property bool selected: !root.clipboardOpen && !root.settingsOpen && !root.powerMenuOpen && !root.widgetsManagerOpen && root.activeTab === modelData.id
                                         readonly property bool hovered: tabMouse.containsMouse
 
                                         Layout.fillWidth: true
@@ -1022,6 +1357,9 @@ Scope {
                                             cursorShape: Qt.PointingHandCursor
                                             onClicked: {
                                                 root.widgetsManagerOpen = false;
+                                                root.clipboardOpen = false;
+                                                root.settingsOpen = false;
+                                                root.powerMenuOpen = false;
                                                 root.activeTab = tabChip.modelData.id;
                                             }
                                         }
@@ -1045,11 +1383,19 @@ Scope {
                             Loader {
                                 id: activeTabLoader
                                 anchors.fill: parent
+                                focus: true
                                 visible: !root.widgetsManagerOpen
                                 active: root.expanded && !root.widgetsManagerOpen
                                 source: (root.expanded && !root.widgetsManagerOpen)
-                                    ? Qt.resolvedUrl(root.currentTabSource())
+                                    ? Qt.resolvedUrl(root.powerMenuOpen
+                                        ? "PowerMenu.qml"
+                                        : (root.settingsOpen ? "Settings.qml" : (root.clipboardOpen ? "Clipboard.qml" : root.currentTabSource())))
                                     : ""
+                                onLoaded: {
+                                    if (root.expanded && !root.widgetsManagerOpen) {
+                                        activeTabLoader.forceActiveFocus();
+                                    }
+                                }
                             }
 
                             // Cozy Retro Desktop Widgets Recovery & Layout Manager
@@ -1265,7 +1611,7 @@ Scope {
                                 target: activeTabLoader.item
                                 ignoreUnknownSignals: true
                                 function onRequestClose() {
-                                    root.collapse();
+                                    root.collapse(false);
                                 }
                             }
                         }

@@ -2,17 +2,17 @@ pragma ComponentBehavior: Bound
 
 import QtQuick
 import QtQuick.Layouts
+import Quickshell
 import Quickshell.Io
 import Quickshell.Services.Mpris
 import "../themes"
 import "../services"
 
 // =============================================================================
-// 01 • MUSIC PLAYER & REAL 10-BAND EQUALIZER (Cozy Retro Planner)
+// 01 • MUSIC PLAYER, SYNCED LYRICS & REAL 10-BAND EQUALIZER (Cozy Retro Planner)
 // =============================================================================
-// Visual Source of Truth: Stitch `d_e._dynamic_island_utility_center` & Stitch v2
-// - Real audio-reactive 14-bar visualizer powered by `cava` ONLY while this tab
-//   is mounted AND MusicService.isPlaying is true (zero idle CPU; settles on pause).
+// - On-demand synced/plain lyrics via `scripts/fetch-lyrics.py` (LRCLIB + local
+//   XDG cache). Zero background daemon or idle polling.
 // - Real 10-band PipeWire/EasyEffects equalizer adapted from Serpantinum's
 //   `equalizer.sh` mechanism via `EqualizerStore` + `scripts/apply-equalizer.py`.
 // - Built-in presets (Flat, Bass Boost, Treble Boost, Vocal, Pop, Rock, Classical,
@@ -24,106 +24,314 @@ Item {
 
     // Sub-view toggle: "player" | "equalizer"
     property string subView: "player"
-    readonly property int barCount: 14
-    property var barLevels: [0.16, 0.16, 0.16, 0.16, 0.16, 0.16, 0.16, 0.16, 0.16, 0.16, 0.16, 0.16, 0.16, 0.16]
-    property real displayedPosSec: MusicService.positionSeconds
+    property real displayedPosSec: MusicService.readLivePositionSeconds()
+    property real anchorPosSec: 0.0
+    property double anchorTimeMs: 0
+    property bool hasDbusAnchor: false
+    property real lyricOffsetSec: 0.0
+
+    readonly property string lyricsScriptPath: Quickshell.shellDir + "/../scripts/fetch-lyrics.py"
+    property string lastLyricsKey: ""
+    property bool lyricsLoading: false
+    property bool lyricsFound: false
+    property bool lyricsSynced: false
+    property bool lyricsCached: false
+    property bool lyricsForcePending: false
+    property bool lyricsRefetchQueued: false
+    property string lyricsMessage: "Play a track to view lyrics"
+    property var lyricsLines: []
+    property int activeLyricIndex: -1
 
     readonly property bool isPausedState: MusicService.hasPlayer && !MusicService.isPlaying && MusicService.playbackStatusText === "Paused"
     readonly property real progressRatio: (MusicService.lengthSeconds > 0)
         ? Math.max(0.0, Math.min(1.0, root.displayedPosSec / MusicService.lengthSeconds))
         : 0.0
 
-    function settleBars() {
-        const resting = root.isPausedState ? 0.24 : 0.14;
-        const arr = [];
-        for (let i = 0; i < root.barCount; i++) {
-            arr.push(resting);
-        }
-        root.barLevels = arr;
+    function currentTrackKey() {
+        return ((MusicService.trackTitle || "").trim() + "||" + (MusicService.trackArtist || "").trim());
     }
 
-    function barColorFor(index) {
-        if (!MusicService.isPlaying) {
-            return root.isPausedState ? RetroTokens.caramel : RetroTokens.outlineVariant;
+    function setPlaybackAnchor(posSec, fromDbus) {
+        const clamped = Math.max(0.0, isFinite(posSec) ? posSec : 0.0);
+        root.anchorPosSec = (MusicService.lengthSeconds > 0)
+            ? Math.min(MusicService.lengthSeconds, clamped)
+            : clamped;
+        root.anchorTimeMs = Date.now();
+        if (fromDbus) {
+            root.hasDbusAnchor = true;
         }
-        const m = index % 4;
-        if (m === 1) return RetroTokens.caramel;
-        if (m === 3) return RetroTokens.olive;
-        return RetroTokens.mustard;
+        root.displayedPosSec = root.anchorPosSec;
+        root.syncActiveLyricIndex();
+    }
+
+    function queryDbusPosition() {
+        if (!root.visible || !MusicService.hasPlayer || MusicService.playerDbusName.length === 0) {
+            return;
+        }
+        if (dbusPosProcess.running) {
+            return;
+        }
+        dbusPosProcess.exec([
+            "busctl", "--user", "get-property",
+            MusicService.playerDbusName,
+            "/org/mpris/MediaPlayer2",
+            "org.mpris.MediaPlayer2.Player",
+            "Position"
+        ]);
+    }
+
+    function scrollActiveLyricIntoView() {
+        if (root.activeLyricIndex >= 0 && root.activeLyricIndex < lyricsList.count) {
+            lyricsList.positionViewAtIndex(root.activeLyricIndex, ListView.Center);
+        }
+    }
+
+    function syncActiveLyricIndex() {
+        if (!root.lyricsSynced || !Array.isArray(root.lyricsLines) || root.lyricsLines.length === 0) {
+            if (root.activeLyricIndex !== -1) {
+                root.activeLyricIndex = -1;
+            }
+            return;
+        }
+        const pos = root.displayedPosSec + root.lyricOffsetSec + 0.15;
+        let idx = -1;
+        for (let i = 0; i < root.lyricsLines.length; i++) {
+            const t = Number(root.lyricsLines[i].time);
+            if (isFinite(t) && t >= 0 && t <= pos) {
+                idx = i;
+            } else if (isFinite(t) && t > pos) {
+                break;
+            }
+        }
+        if (idx !== root.activeLyricIndex) {
+            root.activeLyricIndex = idx;
+            Qt.callLater(root.scrollActiveLyricIntoView);
+        }
+    }
+
+    function nudgeLyricOffset(deltaSec) {
+        const next = Math.round((root.lyricOffsetSec + deltaSec) * 10) / 10;
+        root.lyricOffsetSec = Math.max(-15.0, Math.min(15.0, next));
+        root.syncActiveLyricIndex();
+    }
+
+    function scheduleLyricsFetch(forceRefresh) {
+        if (forceRefresh) {
+            root.lyricsForcePending = true;
+        }
+        lyricsFetchDebounce.restart();
+    }
+
+    function fetchLyricsNow(forceRefresh) {
+        if (!MusicService.hasPlayer || (MusicService.trackTitle || "").trim().length === 0) {
+            root.lastLyricsKey = "";
+            root.lyricsLoading = false;
+            root.lyricsFound = false;
+            root.lyricsSynced = false;
+            root.lyricsCached = false;
+            root.lyricsLines = [];
+            root.activeLyricIndex = -1;
+            root.lyricsMessage = "Play a track to view lyrics";
+            return;
+        }
+
+        const key = root.currentTrackKey();
+        if (!forceRefresh && key === root.lastLyricsKey && (root.lyricsFound || root.lyricsLoading)) {
+            root.syncActiveLyricIndex();
+            return;
+        }
+
+        if (lyricsProcess.running) {
+            root.lyricsRefetchQueued = true;
+            if (forceRefresh) {
+                root.lyricsForcePending = true;
+            }
+            return;
+        }
+
+        root.lastLyricsKey = key;
+        root.lyricOffsetSec = 0.0;
+        root.lyricsLoading = true;
+        root.lyricsFound = false;
+        root.lyricsSynced = false;
+        root.lyricsCached = false;
+        root.lyricsLines = [];
+        root.activeLyricIndex = -1;
+        root.lyricsMessage = "Searching lyrics...";
+
+        const args = [
+            "python3",
+            root.lyricsScriptPath,
+            "--title", MusicService.trackTitle || "",
+            "--artist", MusicService.trackArtist || "",
+            "--album", MusicService.trackAlbum || "",
+            "--duration", String(Math.max(0, Math.round(MusicService.lengthSeconds || 0)))
+        ];
+        if (forceRefresh) {
+            args.push("--force");
+        }
+        lyricsProcess.exec(args);
     }
 
     Component.onCompleted: {
         EqualizerStore.probeBackend();
-        root.displayedPosSec = MusicService.positionSeconds;
-        if (!MusicService.isPlaying) {
-            root.settleBars();
-        }
+        root.setPlaybackAnchor(MusicService.readLivePositionSeconds(), false);
+        root.queryDbusPosition();
+        root.fetchLyricsNow(false);
     }
 
     Component.onDestruction: {
-        if (cavaProcess.running) {
-            cavaProcess.running = false;
+        lyricsFetchDebounce.stop();
+        if (lyricsProcess.running) {
+            lyricsProcess.running = false;
+        }
+        if (dbusPosProcess.running) {
+            dbusPosProcess.running = false;
         }
     }
 
     Connections {
         target: MusicService
+        function onHasPlayerChanged() {
+            root.hasDbusAnchor = false;
+            root.setPlaybackAnchor(MusicService.readLivePositionSeconds(), false);
+            root.queryDbusPosition();
+            root.scheduleLyricsFetch(false);
+        }
+        function onActivePlayerChanged() {
+            root.hasDbusAnchor = false;
+            root.setPlaybackAnchor(MusicService.readLivePositionSeconds(), false);
+            root.queryDbusPosition();
+            root.scheduleLyricsFetch(false);
+        }
         function onIsPlayingChanged() {
-            root.displayedPosSec = MusicService.positionSeconds;
-            if (!MusicService.isPlaying) {
-                root.settleBars();
-            }
+            root.setPlaybackAnchor(MusicService.readLivePositionSeconds(), false);
+            root.queryDbusPosition();
         }
         function onTrackTitleChanged() {
-            root.displayedPosSec = MusicService.positionSeconds;
+            root.hasDbusAnchor = false;
+            root.lyricOffsetSec = 0.0;
+            root.setPlaybackAnchor(MusicService.readLivePositionSeconds(), false);
+            root.queryDbusPosition();
+            root.scheduleLyricsFetch(false);
+        }
+        function onTrackArtistChanged() {
+            root.scheduleLyricsFetch(false);
         }
         function onPositionSecondsChanged() {
-            root.displayedPosSec = MusicService.positionSeconds;
+            // MPRIS emits Seeked/positionChanged when user scrubs externally
+            root.setPlaybackAnchor(MusicService.readLivePositionSeconds(), false);
+            root.queryDbusPosition();
         }
     }
 
-    // Lightweight 1s progress ticker active ONLY while this lazy tab is open AND playing
     Timer {
-        interval: 1000
-        repeat: true
-        running: root.visible && MusicService.isPlaying && MusicService.lengthSeconds > 0
+        id: lyricsFetchDebounce
+        interval: 220
+        repeat: false
         onTriggered: {
-            const p = MusicService.positionSeconds;
-            if (Math.abs(p - root.displayedPosSec) > 1.8) {
-                root.displayedPosSec = p;
+            const forced = root.lyricsForcePending;
+            root.lyricsForcePending = false;
+            root.fetchLyricsNow(forced);
+        }
+    }
+
+    // Smooth wall-clock + live MPRIS position ticker (active ONLY while Music tab is open & playing)
+    Timer {
+        interval: root.lyricsSynced ? 250 : 1000
+        repeat: true
+        running: root.visible && root.subView === "player" && MusicService.isPlaying
+        onTriggered: {
+            let nextPos = root.displayedPosSec;
+            if (root.hasDbusAnchor && root.anchorTimeMs > 0) {
+                const elapsedSec = Math.max(0.0, (Date.now() - root.anchorTimeMs) / 1000.0);
+                nextPos = root.anchorPosSec + elapsedSec * MusicService.playbackRate;
             } else {
-                root.displayedPosSec = Math.min(MusicService.lengthSeconds, root.displayedPosSec + 1.0);
+                const live = MusicService.readLivePositionSeconds();
+                if (live > 0 && Math.abs(live - root.displayedPosSec) > 0.05) {
+                    nextPos = live;
+                } else {
+                    const step = (root.lyricsSynced ? 0.25 : 1.0) * MusicService.playbackRate;
+                    nextPos = root.displayedPosSec + step;
+                }
+            }
+            if (MusicService.lengthSeconds > 0) {
+                nextPos = Math.min(MusicService.lengthSeconds, nextPos);
+            }
+            root.displayedPosSec = Math.max(0.0, nextPos);
+            root.syncActiveLyricIndex();
+        }
+    }
+
+    // Periodic ground-truth D-Bus MPRIS Position sync (every 3s ONLY while Music tab is open & playing)
+    Timer {
+        interval: 3000
+        repeat: true
+        running: root.visible && root.subView === "player" && MusicService.isPlaying && MusicService.playerDbusName.length > 0
+        onTriggered: root.queryDbusPosition()
+    }
+
+    // Ground-truth MPRIS Position reader via systemd busctl (returns "x <microseconds>")
+    Process {
+        id: dbusPosProcess
+        stdout: StdioCollector {
+            id: dbusPosStdout
+            onStreamFinished: {
+                const raw = (dbusPosStdout.text || "").trim();
+                const parts = raw.split(/\s+/);
+                if (parts.length >= 2) {
+                    const usec = Number(parts[1]);
+                    if (isFinite(usec) && usec >= 0) {
+                        root.setPlaybackAnchor(usec / 1000000.0, true);
+                    }
+                }
             }
         }
     }
 
-    // On-demand `cava` visualizer stream: runs ONLY when Music tab is open AND playing
+    // On-demand lyrics lookup + local XDG cache (zero background polling)
     Process {
-        id: cavaProcess
-        running: root.visible && root.subView === "player" && MusicService.isPlaying && EqualizerStore.cavaAvailable
-        command: [
-            "bash", "-c",
-            "exec cava -p <(printf '[general]\\nbars = 14\\nframerate = 24\\nsensitivity = 140\\n[output]\\nmethod = raw\\nraw_target = /dev/stdout\\ndata_format = ascii\\nascii_max_range = 1000\\nbar_delimiter = 59\\n')"
-        ]
-        stdout: SplitParser {
-            onRead: function(data) {
-                if (!MusicService.isPlaying) {
+        id: lyricsProcess
+        stdout: StdioCollector {
+            id: lyricsStdout
+            onStreamFinished: {
+                root.lyricsLoading = false;
+                const raw = (lyricsStdout.text || "").trim();
+                if (raw.length === 0) {
+                    root.lyricsFound = false;
+                    root.lyricsSynced = false;
+                    root.lyricsLines = [];
+                    root.lyricsMessage = "Lyrics unavailable";
                     return;
                 }
-                const str = (data || "").trim();
-                if (str.length === 0) return;
-                const parts = str.split(";");
-                const next = [];
-                for (let i = 0; i < root.barCount; i++) {
-                    const raw = i < parts.length ? (parseInt(parts[i], 10) || 0) : 0;
-                    next.push(Math.max(0.14, Math.min(1.0, raw / 1000.0)));
+                try {
+                    const parsed = JSON.parse(raw);
+                    root.lyricsFound = parsed.found === true;
+                    root.lyricsSynced = parsed.synced === true;
+                    root.lyricsCached = parsed.cached === true;
+                    root.lyricsLines = Array.isArray(parsed.lines) ? parsed.lines : [];
+                    root.lyricsMessage = (typeof parsed.message === "string" && parsed.message.length > 0)
+                        ? parsed.message
+                        : (root.lyricsFound ? "" : "No lyrics found");
+                    root.activeLyricIndex = -1;
+                    root.queryDbusPosition();
+                    root.syncActiveLyricIndex();
+                    Qt.callLater(root.scrollActiveLyricIntoView);
+                } catch (err) {
+                    root.lyricsFound = false;
+                    root.lyricsSynced = false;
+                    root.lyricsLines = [];
+                    root.lyricsMessage = "Failed to read lyrics";
                 }
-                root.barLevels = next;
             }
         }
         onExited: {
-            if (!MusicService.isPlaying) {
-                root.settleBars();
+            root.lyricsLoading = false;
+            if (root.lyricsRefetchQueued) {
+                root.lyricsRefetchQueued = false;
+                const forced = root.lyricsForcePending;
+                root.lyricsForcePending = false;
+                root.fetchLyricsNow(forced);
             }
         }
     }
@@ -254,7 +462,7 @@ Item {
         }
 
         // =====================================================================
-        // VIEW A: PLAYER + REAL AUDIO-REACTIVE VISUALIZER
+        // VIEW A: PLAYER + SYNCED LYRICS
         // =====================================================================
         Item {
             visible: root.subView === "player"
@@ -269,8 +477,8 @@ Item {
 
                 Rectangle {
                     Layout.alignment: Qt.AlignHCenter
-                    width: 64
-                    height: 64
+                    implicitWidth: 64
+                    implicitHeight: 64
                     radius: 32
                     color: RetroTokens.stickyYellow
                     border.width: 2
@@ -299,7 +507,7 @@ Item {
                     Layout.maximumWidth: 440
                     horizontalAlignment: Text.AlignHCenter
                     wrapMode: Text.WordWrap
-                    text: "Start Spotify, MPV, VLC, or browser media playback to control MPRIS playback & live visualizer here. The 10-Band Equalizer tab remains available for system-wide PipeWire output."
+                    text: "Start Spotify, MPV, VLC, or browser media playback to control MPRIS playback & live lyrics here. The 10-Band Equalizer tab remains available for system-wide PipeWire output."
                     color: RetroTokens.textMuted
                     font.family: RetroTokens.fontBody
                     font.pixelSize: RetroTokens.textBodySm
@@ -417,7 +625,7 @@ Item {
                     }
                 }
 
-                // Right column: Metadata + Live Cava Visualizer + Seek + Controls + Output Volume
+                // Right column: Metadata + Synced Lyrics + Seek + Controls + Output Volume
                 ColumnLayout {
                     Layout.fillWidth: true
                     Layout.fillHeight: true
@@ -436,8 +644,8 @@ Item {
                                 spacing: 5
 
                                 Rectangle {
-                                    width: 7
-                                    height: 7
+                                    implicitWidth: 7
+                                    implicitHeight: 7
                                     radius: 3.5
                                     color: MusicService.isPlaying ? RetroTokens.olive : RetroTokens.caramel
                                 }
@@ -496,10 +704,11 @@ Item {
                         }
                     }
 
-                    // Live Cava Audio-Reactive Equalizer Visualizer
+                    // Synced / Plain Lyrics Reader (replaces CAVA)
                     Rectangle {
                         Layout.fillWidth: true
-                        implicitHeight: 74
+                        Layout.fillHeight: true
+                        Layout.minimumHeight: 94
                         radius: RetroTokens.radiusMd
                         color: RetroTokens.surfaceBright
                         border.width: RetroTokens.borderHairline
@@ -512,55 +721,233 @@ Item {
 
                             RowLayout {
                                 Layout.fillWidth: true
+                                spacing: 6
 
                                 Text {
-                                    text: EqualizerStore.cavaAvailable ? "ANALOG VU • CAVA LIVE" : "ANALOG VU • STATUS"
-                                    color: RetroTokens.textMuted
+                                    text: "󰲸 LYRICS"
+                                    color: RetroTokens.secondary
                                     font.family: RetroTokens.fontMono
                                     font.pixelSize: 10
-                                    Layout.fillWidth: true
+                                    font.bold: true
                                 }
 
-                                Text {
-                                    text: MusicService.isPlaying
-                                        ? (EqualizerStore.cavaAvailable ? "Active Spectrum" : "Playing")
-                                        : (root.isPausedState ? "Settled (Paused)" : "Idle")
-                                    color: MusicService.isPlaying ? RetroTokens.olive : RetroTokens.textMuted
-                                    font.family: RetroTokens.fontMono
-                                    font.pixelSize: 10
+                                Rectangle {
+                                    implicitWidth: lyrBadgeTxt.implicitWidth + 10
+                                    implicitHeight: 16
+                                    radius: 4
+                                    color: root.lyricsSynced
+                                        ? RetroTokens.stickyYellow
+                                        : RetroTokens.surfaceContainer
+                                    border.width: RetroTokens.borderHairline
+                                    border.color: root.lyricsSynced ? RetroTokens.primary : RetroTokens.outlineVariant
+
+                                    Text {
+                                        id: lyrBadgeTxt
+                                        anchors.centerIn: parent
+                                        text: root.lyricsLoading
+                                            ? "Searching..."
+                                            : (root.lyricsFound
+                                                ? (root.lyricsSynced
+                                                    ? (root.lyricsCached ? "Synced • Cached" : "Synced")
+                                                    : (root.lyricsCached ? "Plain • Cached" : "Plain"))
+                                                : "Unavailable")
+                                        color: root.lyricsSynced ? RetroTokens.primary : RetroTokens.textMuted
+                                        font.family: RetroTokens.fontMono
+                                        font.pixelSize: 9
+                                    }
+                                }
+
+                                Item { Layout.fillWidth: true }
+
+                                // Fine-tune lyrics sync offset (-0.5s / reset / +0.5s) for different masters/MVs
+                                RowLayout {
+                                    visible: root.lyricsSynced && root.lyricsLines.length > 0
+                                    spacing: 3
+
+                                    Rectangle {
+                                        implicitWidth: 20
+                                        implicitHeight: 18
+                                        radius: 4
+                                        color: offMinusMa.containsMouse ? RetroTokens.surfaceContainerHigh : RetroTokens.surfaceContainer
+                                        border.width: RetroTokens.borderHairline
+                                        border.color: RetroTokens.outline
+
+                                        Text {
+                                            anchors.centerIn: parent
+                                            text: "−"
+                                            color: RetroTokens.primary
+                                            font.family: RetroTokens.fontMono
+                                            font.pixelSize: 10
+                                            font.bold: true
+                                        }
+
+                                        MouseArea {
+                                            id: offMinusMa
+                                            anchors.fill: parent
+                                            hoverEnabled: true
+                                            cursorShape: Qt.PointingHandCursor
+                                            onClicked: root.nudgeLyricOffset(-0.5)
+                                        }
+                                    }
+
+                                    Rectangle {
+                                        implicitWidth: offValTxt.implicitWidth + 8
+                                        implicitHeight: 18
+                                        radius: 4
+                                        color: Math.abs(root.lyricOffsetSec) >= 0.05 ? RetroTokens.stickyYellow : RetroTokens.surfaceContainer
+                                        border.width: RetroTokens.borderHairline
+                                        border.color: Math.abs(root.lyricOffsetSec) >= 0.05 ? RetroTokens.primary : RetroTokens.outlineVariant
+
+                                        Text {
+                                            id: offValTxt
+                                            anchors.centerIn: parent
+                                            text: (root.lyricOffsetSec > 0 ? "+" : "") + root.lyricOffsetSec.toFixed(1) + "s"
+                                            color: RetroTokens.primary
+                                            font.family: RetroTokens.fontMono
+                                            font.pixelSize: 9
+                                        }
+
+                                        MouseArea {
+                                            anchors.fill: parent
+                                            cursorShape: Qt.PointingHandCursor
+                                            onClicked: {
+                                                root.lyricOffsetSec = 0.0;
+                                                root.syncActiveLyricIndex();
+                                            }
+                                        }
+                                    }
+
+                                    Rectangle {
+                                        implicitWidth: 20
+                                        implicitHeight: 18
+                                        radius: 4
+                                        color: offPlusMa.containsMouse ? RetroTokens.surfaceContainerHigh : RetroTokens.surfaceContainer
+                                        border.width: RetroTokens.borderHairline
+                                        border.color: RetroTokens.outline
+
+                                        Text {
+                                            anchors.centerIn: parent
+                                            text: "+"
+                                            color: RetroTokens.primary
+                                            font.family: RetroTokens.fontMono
+                                            font.pixelSize: 10
+                                            font.bold: true
+                                        }
+
+                                        MouseArea {
+                                            id: offPlusMa
+                                            anchors.fill: parent
+                                            hoverEnabled: true
+                                            cursorShape: Qt.PointingHandCursor
+                                            onClicked: root.nudgeLyricOffset(0.5)
+                                        }
+                                    }
+                                }
+
+                                Rectangle {
+                                    implicitWidth: 22
+                                    implicitHeight: 18
+                                    radius: 4
+                                    color: refreshLyrMa.containsMouse ? RetroTokens.surfaceContainerHigh : RetroTokens.surfaceContainer
+                                    border.width: RetroTokens.borderHairline
+                                    border.color: RetroTokens.outline
+
+                                    Text {
+                                        anchors.centerIn: parent
+                                        text: "↻"
+                                        color: RetroTokens.primary
+                                        font.family: RetroTokens.fontMono
+                                        font.pixelSize: 11
+                                        font.bold: true
+                                    }
+
+                                    MouseArea {
+                                        id: refreshLyrMa
+                                        anchors.fill: parent
+                                        hoverEnabled: true
+                                        cursorShape: Qt.PointingHandCursor
+                                        onClicked: root.fetchLyricsNow(true)
+                                    }
                                 }
                             }
 
-                            RowLayout {
-                                id: eqBarRow
+                            Item {
                                 Layout.fillWidth: true
                                 Layout.fillHeight: true
-                                spacing: 4
+                                clip: true
 
-                                Repeater {
-                                    model: root.barCount
+                                // Empty / loading / instrumental / not found state
+                                Text {
+                                    visible: root.lyricsLines.length === 0
+                                    anchors.centerIn: parent
+                                    width: parent.width - 12
+                                    horizontalAlignment: Text.AlignHCenter
+                                    wrapMode: Text.WordWrap
+                                    text: root.lyricsLoading ? "Fetching lyrics for current track..." : root.lyricsMessage
+                                    color: RetroTokens.textMuted
+                                    font.family: RetroTokens.fontBody
+                                    font.pixelSize: RetroTokens.textBodySm
+                                    font.italic: true
+                                }
 
-                                    delegate: Item {
-                                        id: barSlot
+                                ListView {
+                                    id: lyricsList
+                                    visible: root.lyricsLines.length > 0
+                                    anchors.fill: parent
+                                    clip: true
+                                    spacing: 3
+                                    boundsBehavior: Flickable.StopAtBounds
+                                    model: root.lyricsLines
+
+                                    delegate: Rectangle {
+                                        id: lyricRow
+                                        required property var modelData
                                         required property int index
-                                        readonly property real level: (index < root.barLevels.length) ? root.barLevels[index] : 0.14
+                                        readonly property bool isCurrent: root.lyricsSynced && lyricRow.index === root.activeLyricIndex
+                                        readonly property real lineTime: (lyricRow.modelData && lyricRow.modelData.time !== undefined)
+                                            ? Number(lyricRow.modelData.time)
+                                            : -1.0
+                                        readonly property bool canJump: root.lyricsSynced && lyricRow.lineTime >= 0 && MusicService.canSeek && MusicService.lengthSeconds > 0
 
-                                        Layout.fillWidth: true
-                                        Layout.fillHeight: true
+                                        width: lyricsList.width
+                                        implicitHeight: lyricTxt.implicitHeight + 6
+                                        radius: 5
+                                        color: lyricRow.isCurrent
+                                            ? RetroTokens.stickyYellow
+                                            : (lyricMa.containsMouse && lyricRow.canJump ? RetroTokens.surfaceContainer : "transparent")
+                                        border.width: lyricRow.isCurrent ? RetroTokens.borderHairline : 0
+                                        border.color: RetroTokens.primary
 
-                                        Rectangle {
+                                        Text {
+                                            id: lyricTxt
                                             anchors.left: parent.left
                                             anchors.right: parent.right
-                                            anchors.bottom: parent.bottom
-                                            height: Math.max(5, Math.round(parent.height * barSlot.level))
-                                            radius: 3
-                                            color: root.barColorFor(barSlot.index)
-                                            border.width: RetroTokens.borderHairline
-                                            border.color: MusicService.isPlaying ? RetroTokens.primary : RetroTokens.outline
-                                            opacity: MusicService.isPlaying ? 1.0 : (root.isPausedState ? 0.65 : 0.4)
+                                            anchors.verticalCenter: parent.verticalCenter
+                                            anchors.leftMargin: 8
+                                            anchors.rightMargin: 8
+                                            wrapMode: Text.WordWrap
+                                            horizontalAlignment: root.lyricsSynced ? Text.AlignHCenter : Text.AlignLeft
+                                            text: (lyricRow.modelData && lyricRow.modelData.text) ? String(lyricRow.modelData.text) : ""
+                                            color: lyricRow.isCurrent
+                                                ? RetroTokens.primary
+                                                : (root.lyricsSynced && root.activeLyricIndex >= 0 && lyricRow.index < root.activeLyricIndex
+                                                    ? RetroTokens.outline
+                                                    : RetroTokens.textMuted)
+                                            font.family: RetroTokens.fontBody
+                                            font.pixelSize: lyricRow.isCurrent ? RetroTokens.textBodyMd : RetroTokens.textBodySm
+                                            font.bold: lyricRow.isCurrent
+                                        }
 
-                                            Behavior on height {
-                                                NumberAnimation { duration: 75; easing.type: Easing.OutQuad }
+                                        MouseArea {
+                                            id: lyricMa
+                                            anchors.fill: parent
+                                            enabled: lyricRow.canJump
+                                            hoverEnabled: true
+                                            cursorShape: lyricRow.canJump ? Qt.PointingHandCursor : Qt.ArrowCursor
+                                            onClicked: {
+                                                const ratio = Math.max(0.0, Math.min(1.0, lyricRow.lineTime / MusicService.lengthSeconds));
+                                                root.setPlaybackAnchor(lyricRow.lineTime, true);
+                                                MusicService.seekToRatio(ratio);
                                             }
                                         }
                                     }
@@ -599,7 +986,7 @@ Item {
                                 cursorShape: enabled ? Qt.PointingHandCursor : Qt.ArrowCursor
                                 onClicked: function(mouse) {
                                     const ratio = mouse.x / Math.max(1, seekTrack.width);
-                                    root.displayedPosSec = ratio * MusicService.lengthSeconds;
+                                    root.setPlaybackAnchor(ratio * MusicService.lengthSeconds, true);
                                     MusicService.seekToRatio(ratio);
                                 }
                             }

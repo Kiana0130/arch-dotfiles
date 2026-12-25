@@ -1,4 +1,5 @@
 import QtQuick
+import "../services"
 
 // Cozy Retro Planner warm-ivory stationery card primitive.
 // Uses lightweight stepped offset shadows (zero GPU blur) so it renders crisply
@@ -20,7 +21,7 @@ Item {
 
     // Soft far stepped paper shadow (zero blur shader)
     Rectangle {
-        visible: root.elevated
+        visible: root.elevated && SettingsStore.cardShadowsEnabled
         anchors.fill: cardSurface
         anchors.topMargin: RetroTokens.shadowOffsetY
         anchors.bottomMargin: -RetroTokens.shadowOffsetY
@@ -32,7 +33,7 @@ Item {
 
     // Crisp near paper shadow
     Rectangle {
-        visible: root.elevated
+        visible: root.elevated && SettingsStore.cardShadowsEnabled
         anchors.fill: cardSurface
         anchors.topMargin: 3
         anchors.bottomMargin: -3

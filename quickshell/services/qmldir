@@ -11,3 +11,4 @@ singleton ScreenTimeService 1.0 ScreenTimeService.qml
 singleton NotificationService 1.0 NotificationService.qml
 singleton SystemStatusService 1.0 SystemStatusService.qml
 singleton EqualizerStore 1.0 EqualizerStore.qml
+singleton SettingsStore 1.0 SettingsStore.qml

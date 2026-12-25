@@ -44,6 +44,8 @@ hl.bind(mainMod .. " + SHIFT + Down",  hl.dsp.window.resize({ x = 0,   y = 50,  
 
 -- --- Quickshell (`arch-dotfiles`) Dynamic Island & Dashboard IPC ---
 hl.bind(mainMod .. " + Space",     hl.dsp.exec_cmd("quickshell ipc call island openTab search"))
+hl.bind(mainMod .. " + C",         hl.dsp.exec_cmd("quickshell ipc call island toggleClipboard"))
+hl.bind(mainMod .. " + X",         hl.dsp.exec_cmd("quickshell ipc call island togglePower"))
 hl.bind(mainMod .. " + A",         hl.dsp.exec_cmd("quickshell ipc call island toggle"))
 hl.bind(mainMod .. " + M",         hl.dsp.exec_cmd("quickshell ipc call island openTab music"))
 hl.bind(mainMod .. " + W",         hl.dsp.exec_cmd("quickshell ipc call island openTab wallpapers"))
