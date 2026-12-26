@@ -159,27 +159,41 @@ Features degrade gracefully when optional packages are absent, but require them 
 
 ## Installation Guide
 
-`install.sh` resolves all paths relative to the cloned repository directory (works from any path, not tied to any specific home directory).
+### Quick Install (One-Liner)
 
-### 1. Clone the repository
+Run the remote bootstrapper directly on Arch Linux — it clones the repository (default: `~/arch-dotfiles`), checks missing packages with confirmation, backs up any conflicting `~/.config/` directories safely, and deploys symlinks via GNU Stow:
+
 ```bash
-git clone <repository-url>
+bash -c "$(curl -fsSL https://raw.githubusercontent.com/Kiana0130/arch-dotfiles/main/install.sh)"
+```
+
+*(You can override the clone location with `ARCH_DOTFILES_DIR=~/Projects/arch-dotfiles`, or preview safely first by appending `-- --dry-run`.)*
+
+---
+
+### Manual / Step-by-Step Installation
+
+`install.sh` resolves all paths relative to the cloned repository directory (works from any path).
+
+#### 1. Clone the repository
+```bash
+git clone https://github.com/Kiana0130/arch-dotfiles.git
 cd arch-dotfiles
 ```
 
-### 2. Inspect dependencies (read-only)
+#### 2. Inspect dependencies (read-only)
 ```bash
 ./install.sh --check-deps
 ```
-Install any missing core packages (and desired optional packages) from [`packages/`](packages/) using `pacman` before deploying.
+Install any missing core packages (and desired optional packages) from [`packages/`](packages/) using `pacman` before deploying — or run `./install.sh --interactive` for the guided wizard.
 
-### 3. Run a dry-run first (default mode, read-only)
+#### 3. Run a dry-run first (default mode, read-only)
 ```bash
 ./install.sh
 ```
 Dry-run verifies repository integrity, checks GNU Stow and core binaries, inspects `~/.config/{hypr,quickshell,matugen}` for existing conflicts, and runs `stow --simulate` without modifying any file.
 
-### 4. Back up conflicts and deploy with GNU Stow
+#### 4. Back up conflicts and deploy with GNU Stow
 If you already have `~/.config/hypr`, `~/.config/quickshell`, or `~/.config/matugen`, back up **only** the conflicting targets and deploy in one safe flow:
 ```bash
 ./install.sh --backup-conflicts --install all
@@ -226,7 +240,9 @@ systemd-run --user --collect --quiet --unit=arch-dotfiles-quickshell \
 
 | Flag / Argument | Default | Effect on System | Notes & Safety |
 |---|---|---|---|
-| *(no flags)* / `--dry-run` | **Default** | **None (read-only)** | Checks dependencies, symlinks, conflicts, and runs `stow --simulate`. |
+| *(remote curl one-liner)* | Auto when run via `curl` | Clones repo & launches `--interactive` wizard | Reads prompts from `/dev/tty`; supports `ARCH_DOTFILES_DIR` & forwarding flags (`-- --dry-run`). |
+| `-i`, `--interactive` | Off | Guided setup: optional package install + conflict backup + Stow deploy | Asks explicit `[Y/n]` confirmation before running `pacman`/`yay`/`paru` or modifying `~/.config/`. |
+| *(no flags)* / `--dry-run` | **Default (local)** | **None (read-only)** | Checks dependencies, symlinks, conflicts, and runs `stow --simulate`. |
 | `--check-deps` | Off | **None (read-only)** | Audits required and optional runtime binaries in `PATH`. |
 | `--backup-conflicts` | Off | Moves **only** conflicting `~/.config/<target>` entries to timestamped backup | Can be run alone (`backup-only`) or combined with `--install`. Never deletes data. |
 | `--install` | Off | Creates/refreshes GNU Stow symlinks under `~/.config/` | Refuses to run if unresolved conflicts remain or if `stow` is missing. Idempotent. |
@@ -236,7 +252,8 @@ systemd-run --user --collect --quiet --unit=arch-dotfiles-quickshell \
 
 **Hard safety limits built into `install.sh`:**
 - Refuses to run as `root` / `sudo`.
-- Never calls `pacman`, `yay`, or `stow --adopt`.
+- Non-interactive flags (`--dry-run`, `--check-deps`, `--backup-conflicts`, `--install`, `--uninstall`) never invoke `sudo`, `pacman`, or AUR helpers.
+- Never uses `stow --adopt` and never silently overwrites existing files.
 - Refuses destructive modes if `XDG_CONFIG_HOME` does not match `~/.config` (since Stow targets `.config/`).
 - Includes an `ERR` trap that reports any failure line and preserves already-created backups.
 
