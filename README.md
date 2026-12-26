@@ -76,6 +76,7 @@ Per-monitor wallpaper assignment (`eDP-1`, `DP-1`, or `All`) backed by `awww 0.1
 - **Floating Top Rail** — Transparent 48 px per-monitor panel reserving an `exclusiveZone` of 48 px so maximized or tiled application tabs are never covered, featuring Workspace Indicator (left), Dynamic Island (center), and System Status + Clock & Date capsule (right).
 - **Workspace Indicator (1–5)** — Event-driven Hyprland IPC capsule showing active, occupied, empty, and cross-monitor states with direct Lua mouse click (`hl.dsp.focus`) and scroll-wheel workspace cycling.
 - **Dynamic Island** — Compact status/music pill with circular album artwork (and Cozy Retro vinyl fallback) that expands on click or IPC, supports a **Pin / Keep Open** mode (`󰐃 Pin`) so you can keep panels open while clicking/typing in other apps, and closes on `Escape` or outside click (`HyprlandFocusGrab`) when unpinned.
+- **Volume, Brightness & Mic OSD** — Lightweight, click-through Cozy Retro bottom-center overlay (`Osd.qml`) on the focused monitor that appears automatically on audio/brightness/mic adjustments and auto-hides after 1.7 s with zero idle polling.
 - **Focus-Follows-Mouse** — Tuned for consistent Arch/Hyprland pointer focus across tiled windows, floating windows, and dual monitors (`follow_mouse = 1`, `mouse_refocus = true`, `float_switch_override_focus = 2`, `focus_on_close = 0`, `misc.mouse_move_focuses_monitor = true`, `layers.layers_hog_keyboard_focus = false`).
 - **Multi-Monitor Aware** — Independent Top Rail per screen, cursor-monitor Dynamic Island targeting, per-widget monitor switching (`⇄`), and independent wallpaper assignment for `DP-1` and `eDP-1`.
 
@@ -462,7 +463,7 @@ arch-dotfiles/
 │   ├── shell.qml
 │   ├── assets/cozy-retro/           # Bundled 1920x1080 Cozy Retro wallpapers
 │   ├── dashboard/                   # DashboardCore, WidgetContainer + 7 productivity widgets
-│   ├── utility/                     # Island, WorkspaceIndicator, SystemStatus, 8 lazy utilities + Clipboard, Settings, PowerMenu
+│   ├── utility/                     # Island, Osd, WorkspaceIndicator, SystemStatus, 8 lazy utilities + Clipboard, Settings, PowerMenu
 │   ├── services/                    # Reactive stores (Settings, Layout, Clock, Todo, Notes, Journal, Pomodoro, Calendar, Music, Equalizer, FileShelf, ScreenTime, Notifications, SystemStatus)
 │   └── themes/                      # RetroTokens, PaperCard, Theme (Matugen hot-reload)
 ├── matugen/                         # Matugen 4.2.0 config & templates
