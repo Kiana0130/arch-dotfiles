@@ -22,7 +22,7 @@ FocusScope {
     property bool confirmReset: false
 
     readonly property var categories: [
-        { id: "appearance", label: "Appearance", glyph: "󰏘", subtitle: "Matugen harmony & card paper style" },
+        { id: "appearance", label: "Appearance", glyph: "󰏘", subtitle: "Theme harmony, window opacity & blur" },
         { id: "desktop",    label: "Desktop",    glyph: "󰍹", subtitle: "Top Rail, Island & workspace bar" },
         { id: "widgets",    label: "Widgets",    glyph: "󰕰", subtitle: "Visibility, lock & resize controls" },
         { id: "clock",      label: "Clock",      glyph: "󰥔", subtitle: "12H/24H format, seconds & timezone" },
@@ -520,6 +520,34 @@ FocusScope {
                 description: "Zero-blur layered offset shadows beneath Cozy Retro stationery cards and floating capsules."
                 checked: SettingsStore.cardShadowsEnabled
                 onToggled: function(v) { SettingsStore.setCardShadowsEnabled(v); }
+            }
+
+            ToggleRow {
+                title: "Window Transparency"
+                description: "Make active & inactive app windows slightly translucent (fullscreen stays 100% solid; press Super + O to toggle opaque per window)."
+                checked: SettingsStore.windowTransparencyEnabled
+                onToggled: function(v) { SettingsStore.setWindowTransparencyEnabled(v); }
+            }
+
+            SegmentedRow {
+                title: "Window Opacity Level"
+                description: "Active / inactive opacity preset applied live to Hyprland (Minimal 96/90%, Subtle 92/86%, Glass 85/78%)."
+                enabledRow: SettingsStore.windowTransparencyEnabled
+                currentValue: SettingsStore.windowOpacityPreset
+                options: [
+                    { label: "Minimal", value: "minimal" },
+                    { label: "Subtle",  value: "subtle" },
+                    { label: "Glass",   value: "glass" }
+                ]
+                onSelected: function(v) { SettingsStore.setWindowOpacityPreset(v); }
+            }
+
+            ToggleRow {
+                title: "Lightweight Window Blur"
+                description: "Low-overhead 1-pass Hyprland blur (size 4, passes 1) behind translucent windows so text stays readable."
+                enabledRow: SettingsStore.windowTransparencyEnabled
+                checked: SettingsStore.windowBlurEnabled
+                onToggled: function(v) { SettingsStore.setWindowBlurEnabled(v); }
             }
 
             // Live Matugen status & hot-reload card

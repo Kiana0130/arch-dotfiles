@@ -119,6 +119,7 @@ Thumbs.db
 *.luarc.local.json
 __pycache__/
 *.py[cod]
+rust-helpers/target/
 
 # --- Local Overrides (untracked per-machine files) ---
 *.local

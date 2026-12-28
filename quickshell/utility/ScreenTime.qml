@@ -72,7 +72,11 @@ Item {
 
     function loadHistory() {
         root.loadingHistory = true;
-        historyProc.exec(["python3", root.historyScriptPath, "--date", root.selectedDate, "--days", "7"]);
+        historyProc.exec(SettingsStore.helperCommand(
+            "screen-time-history",
+            root.historyScriptPath,
+            ["--date", root.selectedDate, "--days", "7"]
+        ));
     }
 
     function maxWeeklySeconds() {

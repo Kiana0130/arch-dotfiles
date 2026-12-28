@@ -48,3 +48,10 @@ hl.layer_rule({
     blur    = false,
     no_anim = true,
 })
+
+hl.layer_rule({
+    name    = "quickshell-osd",
+    match   = { namespace = "^arch-dotfiles-osd$" },
+    blur    = false,
+    no_anim = true,
+})

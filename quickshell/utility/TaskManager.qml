@@ -5,6 +5,7 @@ import QtQuick.Layouts
 import Quickshell
 import Quickshell.Io
 import "../themes"
+import "../services"
 
 // =============================================================================
 // 04 • TASK MANAGER — VISUAL SYSTEM MONITOR (Cozy Retro Planner)
@@ -124,12 +125,11 @@ Item {
         root.confirmKillPid = -1;
         root.confirmKillStartTime = "";
         root.confirmKillName = "";
-        killProcess.exec([
-            "python3", root.killScriptPath,
-            "--pid", String(pid),
-            "--starttime", String(startTime),
-            "--signal", sigName
-        ]);
+        killProcess.exec(SettingsStore.helperCommand(
+            "proc-kill",
+            root.killScriptPath,
+            ["--pid", String(pid), "--starttime", String(startTime), "--signal", sigName]
+        ));
     }
 
     Component.onDestruction: {
@@ -144,7 +144,11 @@ Item {
     // Direct /proc delta stream starts ONLY while this tab is mounted (2.0s interval)
     Process {
         id: procStream
-        command: ["python3", root.snapshotScriptPath, "--stream", "--interval", "2.0", "--limit", "40"]
+        command: SettingsStore.helperCommand(
+            "proc-snapshot",
+            root.snapshotScriptPath,
+            ["--stream", "--interval", "2.0", "--limit", "40"]
+        )
         running: true
         stdout: SplitParser {
             onRead: function(data) {

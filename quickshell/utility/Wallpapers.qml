@@ -5,6 +5,7 @@ import QtQuick.Layouts
 import Quickshell
 import Quickshell.Io
 import "../themes"
+import "../services"
 
 // =============================================================================
 // 06 • WALLPAPERS — MULTI-MONITOR MANAGER (Cozy Retro Planner)
@@ -66,7 +67,11 @@ Item {
     function refreshList() {
         root.loading = true;
         root.statusMessage = "";
-        scanProcess.exec(["python3", root.listScriptPath]);
+        scanProcess.exec(SettingsStore.helperCommand(
+            "list-wallpapers",
+            root.listScriptPath,
+            ["--repo-root", SettingsStore.repoRoot]
+        ));
     }
 
     function applyToSelectedMonitor(pathStr) {

@@ -21,6 +21,8 @@ QtObject {
     id: root
 
     readonly property int schemaVersion: 1
+    readonly property string repoRoot: Quickshell.shellDir + "/.."
+    readonly property string rustHelperPath: root.repoRoot + "/rust-helpers/target/release/arch-dotfiles-helper"
     readonly property string configHome: Quickshell.env("XDG_CONFIG_HOME") || (Quickshell.env("HOME") + "/.config")
     readonly property string configDir: root.configHome + "/arch-dotfiles"
     readonly property string settingsPath: root.configDir + "/settings.json"
@@ -30,6 +32,9 @@ QtObject {
         dynamicThemeHarmony: true,
         themeHarmonyStrength: 1.0,
         cardShadowsEnabled: true,
+        windowTransparencyEnabled: true,
+        windowOpacityPreset: "subtle",
+        windowBlurEnabled: true,
         topRailVisible: true,
         dynamicIslandVisible: true,
         workspaceShowMonitorLabel: true,
@@ -46,6 +51,9 @@ QtObject {
     property bool dynamicThemeHarmony: true
     property real themeHarmonyStrength: 1.0      // 0.5 (Subtle) | 1.0 (Balanced) | 1.4 (Vivid)
     property bool cardShadowsEnabled: true
+    property bool windowTransparencyEnabled: true
+    property string windowOpacityPreset: "subtle" // "minimal" (96/90) | "subtle" (92/86) | "glass" (85/78)
+    property bool windowBlurEnabled: true
 
     // --- Reactive Preferences: Desktop ---
     property bool topRailVisible: true
@@ -69,6 +77,16 @@ QtObject {
     property string errorMessage: ""
     property bool dirEnsured: false
     property string pendingJson: ""
+    property bool hyprApplyQueued: false
+    property bool rustHelperAvailable: false
+
+    function helperCommand(subcommand, fallbackPythonScript, extraArgs) {
+        const args = Array.isArray(extraArgs) ? extraArgs : [];
+        if (root.rustHelperAvailable) {
+            return [root.rustHelperPath, subcommand].concat(args);
+        }
+        return ["python3", fallbackPythonScript].concat(args);
+    }
 
     signal settingChanged(string key, var value)
     signal settingsReloaded()
@@ -88,10 +106,52 @@ QtObject {
         return Math.max(minVal, Math.min(maxVal, Math.round(val)));
     }
 
+    function normalizeOpacityPreset(val) {
+        if (val === "minimal" || val === "subtle" || val === "glass") {
+            return val;
+        }
+        return root.defaults.windowOpacityPreset;
+    }
+
+    function applyHyprlandAppearance() {
+        if (root.hyprApplyProcess.running) {
+            root.hyprApplyQueued = true;
+            return;
+        }
+        let activeOp = 1.0;
+        let inactiveOp = 1.0;
+        let blurOn = false;
+        if (root.windowTransparencyEnabled) {
+            if (root.windowOpacityPreset === "minimal") {
+                activeOp = 0.96;
+                inactiveOp = 0.90;
+            } else if (root.windowOpacityPreset === "glass") {
+                activeOp = 0.85;
+                inactiveOp = 0.78;
+            } else {
+                activeOp = 0.92;
+                inactiveOp = 0.86;
+            }
+            blurOn = root.windowBlurEnabled;
+        }
+        const luaCode = "hl.config({ decoration = { "
+            + "active_opacity = " + activeOp.toFixed(2) + ", "
+            + "inactive_opacity = " + inactiveOp.toFixed(2) + ", "
+            + "fullscreen_opacity = 1.0, "
+            + "blur = { enabled = " + (blurOn ? "true" : "false")
+            + ", size = 4, passes = 1, ignore_opacity = true, new_optimizations = true } "
+            + "} })";
+        root.hyprApplyQueued = false;
+        root.hyprApplyProcess.exec(["hyprctl", "eval", luaCode]);
+    }
+
     function applyDefaultsInMemory() {
         root.dynamicThemeHarmony = root.defaults.dynamicThemeHarmony;
         root.themeHarmonyStrength = root.defaults.themeHarmonyStrength;
         root.cardShadowsEnabled = root.defaults.cardShadowsEnabled;
+        root.windowTransparencyEnabled = root.defaults.windowTransparencyEnabled;
+        root.windowOpacityPreset = root.defaults.windowOpacityPreset;
+        root.windowBlurEnabled = root.defaults.windowBlurEnabled;
         root.topRailVisible = root.defaults.topRailVisible;
         root.dynamicIslandVisible = root.defaults.dynamicIslandVisible;
         root.workspaceShowMonitorLabel = root.defaults.workspaceShowMonitorLabel;
@@ -119,6 +179,9 @@ QtObject {
             dynamicThemeHarmony: root.dynamicThemeHarmony,
             themeHarmonyStrength: root.themeHarmonyStrength,
             cardShadowsEnabled: root.cardShadowsEnabled,
+            windowTransparencyEnabled: root.windowTransparencyEnabled,
+            windowOpacityPreset: root.windowOpacityPreset,
+            windowBlurEnabled: root.windowBlurEnabled,
             topRailVisible: root.topRailVisible,
             dynamicIslandVisible: root.dynamicIslandVisible,
             workspaceShowMonitorLabel: root.workspaceShowMonitorLabel,
@@ -155,6 +218,33 @@ QtObject {
         root.cardShadowsEnabled = next;
         root.settingChanged("cardShadowsEnabled", next);
         root.persist();
+    }
+
+    function setWindowTransparencyEnabled(val) {
+        const next = !!val;
+        if (root.windowTransparencyEnabled === next) return;
+        root.windowTransparencyEnabled = next;
+        root.settingChanged("windowTransparencyEnabled", next);
+        root.persist();
+        root.applyHyprlandAppearance();
+    }
+
+    function setWindowOpacityPreset(val) {
+        const next = root.normalizeOpacityPreset(String(val));
+        if (root.windowOpacityPreset === next) return;
+        root.windowOpacityPreset = next;
+        root.settingChanged("windowOpacityPreset", next);
+        root.persist();
+        root.applyHyprlandAppearance();
+    }
+
+    function setWindowBlurEnabled(val) {
+        const next = !!val;
+        if (root.windowBlurEnabled === next) return;
+        root.windowBlurEnabled = next;
+        root.settingChanged("windowBlurEnabled", next);
+        root.persist();
+        root.applyHyprlandAppearance();
     }
 
     function setTopRailVisible(val) {
@@ -242,6 +332,7 @@ QtObject {
         root.corrupted = false;
         root.errorMessage = "";
         root.persist();
+        root.applyHyprlandAppearance();
         root.settingsReset();
         root.settingsReloaded();
     }
@@ -281,6 +372,15 @@ QtObject {
             }
             if (typeof prefs.cardShadowsEnabled === "boolean") {
                 root.cardShadowsEnabled = prefs.cardShadowsEnabled;
+            }
+            if (typeof prefs.windowTransparencyEnabled === "boolean") {
+                root.windowTransparencyEnabled = prefs.windowTransparencyEnabled;
+            }
+            if (typeof prefs.windowOpacityPreset === "string") {
+                root.windowOpacityPreset = root.normalizeOpacityPreset(prefs.windowOpacityPreset);
+            }
+            if (typeof prefs.windowBlurEnabled === "boolean") {
+                root.windowBlurEnabled = prefs.windowBlurEnabled;
             }
             if (typeof prefs.topRailVisible === "boolean") {
                 root.topRailVisible = prefs.topRailVisible;
@@ -323,6 +423,7 @@ QtObject {
             root.backupCorruptFile();
         }
         root.loaded = true;
+        root.applyHyprlandAppearance();
         root.settingsReloaded();
     }
 
@@ -359,6 +460,23 @@ QtObject {
 
     property Process corruptBackupProcess: Process {}
 
+    property Process hyprApplyProcess: Process {
+        onExited: function() {
+            if (root.hyprApplyQueued) {
+                root.hyprApplyQueued = false;
+                root.applyHyprlandAppearance();
+            }
+        }
+    }
+
+    property Process rustHelperProbe: Process {
+        command: ["test", "-x", root.rustHelperPath]
+        running: true
+        onExited: function(exitCode) {
+            root.rustHelperAvailable = (exitCode === 0);
+        }
+    }
+
     property FileView settingsFile: FileView {
         path: root.settingsPath
         preload: true
@@ -372,6 +490,7 @@ QtObject {
             }
             root.applyDefaultsInMemory();
             root.loaded = true;
+            root.applyHyprlandAppearance();
             root.settingsReloaded();
         }
         onSaveFailed: function(error) {

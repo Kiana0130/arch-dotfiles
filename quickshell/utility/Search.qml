@@ -150,7 +150,11 @@ FocusScope {
             return;
         }
         root.searchingFiles = true;
-        fileSearchProcess.exec(["python3", root.searchScriptPath, clean, "--limit", "15"]);
+        fileSearchProcess.exec(SettingsStore.helperCommand(
+            "search-files",
+            root.searchScriptPath,
+            [clean, "--limit", "15"]
+        ));
     }
 
     function moveSelection(delta) {
