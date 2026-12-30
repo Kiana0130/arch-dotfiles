@@ -255,6 +255,8 @@ FocusScope {
                     }
 
                     Behavior on color { ColorAnimation { duration: RetroTokens.durationState } }
+                    scale: cardMouse.pressed ? 0.97 : 1.0
+                    Behavior on scale { NumberAnimation { duration: RetroTokens.durationPress; easing.type: Easing.OutCubic } }
 
                     // Number shortcut badge (1..5)
                     Rectangle {
@@ -323,7 +325,7 @@ FocusScope {
                             text: actionCard.confirming ? "Click / Enter again" : actionCard.modelData.hint
                             color: (actionCard.confirming && actionCard.isDanger) ? RetroTokens.error : RetroTokens.textMuted
                             font.family: RetroTokens.fontBody
-                            font.pixelSize: 10
+                            font.pixelSize: RetroTokens.textMicro
                             horizontalAlignment: Text.AlignHCenter
                             elide: Text.ElideRight
                             Layout.fillWidth: true
@@ -373,55 +375,25 @@ FocusScope {
                     elide: Text.ElideRight
                 }
 
-                Rectangle {
+                RetroButton {
                     visible: root.pendingConfirmId.length > 0
-                    implicitWidth: cancelTxt.implicitWidth + 16
-                    implicitHeight: 26
-                    radius: RetroTokens.radiusSm
-                    color: RetroTokens.surfaceBright
-                    border.width: RetroTokens.borderHairline
-                    border.color: RetroTokens.outline
-
-                    Text {
-                        id: cancelTxt
-                        anchors.centerIn: parent
-                        text: "Cancel"
-                        color: RetroTokens.textPrimary
-                        font.family: RetroTokens.fontLabel
-                        font.pixelSize: 11
-                    }
-
-                    MouseArea {
-                        anchors.fill: parent
-                        cursorShape: Qt.PointingHandCursor
-                        onClicked: root.pendingConfirmId = ""
-                    }
+                    text: "Cancel"
+                    variant: "secondary"
+                    controlHeight: RetroTokens.hitMd
+                    horizontalPadding: RetroTokens.spaceMd
+                    fontSize: RetroTokens.textLabelSm
+                    onClicked: root.pendingConfirmId = ""
                 }
 
-                Rectangle {
+                RetroButton {
                     visible: root.pendingConfirmId.length > 0
-                    implicitWidth: confirmTxt.implicitWidth + 18
-                    implicitHeight: 26
-                    radius: RetroTokens.radiusSm
-                    color: RetroTokens.error
-                    border.width: RetroTokens.borderHairline
-                    border.color: RetroTokens.primary
-
-                    Text {
-                        id: confirmTxt
-                        anchors.centerIn: parent
-                        text: "Confirm"
-                        color: RetroTokens.textOnError
-                        font.family: RetroTokens.fontLabel
-                        font.pixelSize: 11
-                        font.bold: true
-                    }
-
-                    MouseArea {
-                        anchors.fill: parent
-                        cursorShape: Qt.PointingHandCursor
-                        onClicked: root.executeAction(root.pendingConfirmId)
-                    }
+                    text: "Confirm"
+                    variant: "danger"
+                    active: true
+                    controlHeight: RetroTokens.hitMd
+                    horizontalPadding: RetroTokens.spaceMd
+                    fontSize: RetroTokens.textLabelSm
+                    onClicked: root.executeAction(root.pendingConfirmId)
                 }
             }
         }

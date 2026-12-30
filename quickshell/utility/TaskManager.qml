@@ -433,8 +433,8 @@ Item {
                     spacing: 4
 
                     Rectangle {
-                        width: 6
-                        height: 6
+                        implicitWidth: 6
+                        implicitHeight: 6
                         radius: 3
                         color: (root.sampleCount % 2 === 0) ? RetroTokens.olive : RetroTokens.mustard
                     }
@@ -443,7 +443,7 @@ Item {
                         text: root.processCount + " procs"
                         color: RetroTokens.textMuted
                         font.family: RetroTokens.fontMono
-                        font.pixelSize: 10
+                        font.pixelSize: RetroTokens.textMicro
                     }
                 }
             }
@@ -475,50 +475,26 @@ Item {
                     Layout.fillWidth: true
                 }
 
-                Rectangle {
-                    implicitWidth: 64
-                    implicitHeight: 22
-                    radius: 4
-                    color: RetroTokens.error
-
-                    Text {
-                        anchors.centerIn: parent
-                        text: "Confirm"
-                        color: RetroTokens.textOnError
-                        font.family: RetroTokens.fontLabel
-                        font.pixelSize: 10
-                        font.bold: true
-                    }
-                    MouseArea {
-                        anchors.fill: parent
-                        cursorShape: Qt.PointingHandCursor
-                        onClicked: root.sendSignal(root.confirmKillPid, root.confirmKillStartTime, "KILL")
-                    }
+                RetroButton {
+                    text: "Confirm"
+                    variant: "danger"
+                    active: true
+                    controlHeight: RetroTokens.hitSm
+                    horizontalPadding: RetroTokens.spaceSm
+                    fontSize: RetroTokens.textMicro
+                    onClicked: root.sendSignal(root.confirmKillPid, root.confirmKillStartTime, "KILL")
                 }
 
-                Rectangle {
-                    implicitWidth: 52
-                    implicitHeight: 22
-                    radius: 4
-                    color: RetroTokens.surfaceBright
-                    border.width: 1
-                    border.color: RetroTokens.outline
-
-                    Text {
-                        anchors.centerIn: parent
-                        text: "Cancel"
-                        color: RetroTokens.textPrimary
-                        font.family: RetroTokens.fontLabel
-                        font.pixelSize: 10
-                    }
-                    MouseArea {
-                        anchors.fill: parent
-                        cursorShape: Qt.PointingHandCursor
-                        onClicked: {
-                            root.confirmKillPid = -1;
-                            root.confirmKillStartTime = "";
-                            root.confirmKillName = "";
-                        }
+                RetroButton {
+                    text: "Cancel"
+                    variant: "secondary"
+                    controlHeight: RetroTokens.hitSm
+                    horizontalPadding: RetroTokens.spaceSm
+                    fontSize: RetroTokens.textMicro
+                    onClicked: {
+                        root.confirmKillPid = -1;
+                        root.confirmKillStartTime = "";
+                        root.confirmKillName = "";
                     }
                 }
             }
@@ -577,8 +553,8 @@ Item {
                         spacing: 8
 
                         Rectangle {
-                            width: 7
-                            height: 7
+                            implicitWidth: 7
+                            implicitHeight: 7
                             radius: 3.5
                             color: procRow.modelData.cpuPercent >= 15.0
                                 ? RetroTokens.terracotta

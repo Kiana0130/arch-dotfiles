@@ -334,7 +334,7 @@ PaperCard {
                 readonly property bool hovered: startMouse.containsMouse
 
                 Layout.fillWidth: true
-                Layout.preferredHeight: 30
+                Layout.preferredHeight: RetroTokens.hitMd
                 radius: 15
                 color: PomodoroStore.running
                     ? RetroTokens.stickyYellow
@@ -342,8 +342,10 @@ PaperCard {
                 border.width: RetroTokens.borderHairline
                 border.color: RetroTokens.primary
                 opacity: PomodoroStore.running ? 0.65 : 1.0
+                scale: (startMouse.pressed && !PomodoroStore.running) ? 0.96 : 1.0
 
                 Behavior on color { ColorAnimation { duration: RetroTokens.durationState } }
+                Behavior on scale { NumberAnimation { duration: RetroTokens.durationPress; easing.type: Easing.OutCubic } }
 
                 Text {
                     anchors.centerIn: parent
@@ -371,14 +373,16 @@ PaperCard {
                 readonly property bool hovered: pauseMouse.containsMouse
 
                 Layout.fillWidth: true
-                Layout.preferredHeight: 30
+                Layout.preferredHeight: RetroTokens.hitMd
                 radius: 15
                 color: pauseBtn.hovered ? RetroTokens.primaryContainer : RetroTokens.primary
                 border.width: RetroTokens.borderHairline
                 border.color: RetroTokens.primary
                 opacity: PomodoroStore.running ? 1.0 : 0.72
+                scale: (pauseMouse.pressed && PomodoroStore.running) ? 0.96 : 1.0
 
                 Behavior on color { ColorAnimation { duration: RetroTokens.durationState } }
+                Behavior on scale { NumberAnimation { duration: RetroTokens.durationPress; easing.type: Easing.OutCubic } }
 
                 Text {
                     anchors.centerIn: parent
@@ -406,13 +410,15 @@ PaperCard {
                 readonly property bool hovered: resetMouse.containsMouse
 
                 Layout.fillWidth: true
-                Layout.preferredHeight: 30
+                Layout.preferredHeight: RetroTokens.hitMd
                 radius: 15
                 color: resetBtn.hovered ? RetroTokens.surfaceContainer : RetroTokens.surfaceContainerLow
                 border.width: RetroTokens.borderHairline
                 border.color: resetBtn.hovered ? RetroTokens.primary : RetroTokens.outline
+                scale: resetMouse.pressed ? 0.96 : 1.0
 
                 Behavior on color { ColorAnimation { duration: RetroTokens.durationState } }
+                Behavior on scale { NumberAnimation { duration: RetroTokens.durationPress; easing.type: Easing.OutCubic } }
 
                 Text {
                     anchors.centerIn: parent

@@ -759,115 +759,54 @@ Item {
 
                                 Item { Layout.fillWidth: true }
 
-                                // Fine-tune lyrics sync offset (-0.5s / reset / +0.5s) for different masters/MVs
+                                // Fine-tune lyrics sync offset (-0.5s / reset / +0.5s) with ergonomic targets
                                 RowLayout {
                                     visible: root.lyricsSynced && root.lyricsLines.length > 0
-                                    spacing: 3
+                                    spacing: RetroTokens.spaceXs
 
-                                    Rectangle {
-                                        implicitWidth: 20
-                                        implicitHeight: 18
-                                        radius: 4
-                                        color: offMinusMa.containsMouse ? RetroTokens.surfaceContainerHigh : RetroTokens.surfaceContainer
-                                        border.width: RetroTokens.borderHairline
-                                        border.color: RetroTokens.outline
+                                    RetroButton {
+                                        text: "−"
+                                        variant: "secondary"
+                                        controlHeight: 24
+                                        horizontalPadding: 6
+                                        fontSize: RetroTokens.textMicro
+                                        monoFont: true
+                                        onClicked: root.nudgeLyricOffset(-0.5)
+                                    }
 
-                                        Text {
-                                            anchors.centerIn: parent
-                                            text: "−"
-                                            color: RetroTokens.primary
-                                            font.family: RetroTokens.fontMono
-                                            font.pixelSize: 10
-                                            font.bold: true
-                                        }
-
-                                        MouseArea {
-                                            id: offMinusMa
-                                            anchors.fill: parent
-                                            hoverEnabled: true
-                                            cursorShape: Qt.PointingHandCursor
-                                            onClicked: root.nudgeLyricOffset(-0.5)
+                                    RetroButton {
+                                        text: (root.lyricOffsetSec > 0 ? "+" : "") + root.lyricOffsetSec.toFixed(1) + "s"
+                                        variant: Math.abs(root.lyricOffsetSec) >= 0.05 ? "primary" : "secondary"
+                                        active: Math.abs(root.lyricOffsetSec) >= 0.05
+                                        controlHeight: 24
+                                        horizontalPadding: RetroTokens.spaceXs
+                                        fontSize: RetroTokens.textMicro
+                                        monoFont: true
+                                        onClicked: {
+                                            root.lyricOffsetSec = 0.0;
+                                            root.syncActiveLyricIndex();
                                         }
                                     }
 
-                                    Rectangle {
-                                        implicitWidth: offValTxt.implicitWidth + 8
-                                        implicitHeight: 18
-                                        radius: 4
-                                        color: Math.abs(root.lyricOffsetSec) >= 0.05 ? RetroTokens.stickyYellow : RetroTokens.surfaceContainer
-                                        border.width: RetroTokens.borderHairline
-                                        border.color: Math.abs(root.lyricOffsetSec) >= 0.05 ? RetroTokens.primary : RetroTokens.outlineVariant
-
-                                        Text {
-                                            id: offValTxt
-                                            anchors.centerIn: parent
-                                            text: (root.lyricOffsetSec > 0 ? "+" : "") + root.lyricOffsetSec.toFixed(1) + "s"
-                                            color: RetroTokens.primary
-                                            font.family: RetroTokens.fontMono
-                                            font.pixelSize: 9
-                                        }
-
-                                        MouseArea {
-                                            anchors.fill: parent
-                                            cursorShape: Qt.PointingHandCursor
-                                            onClicked: {
-                                                root.lyricOffsetSec = 0.0;
-                                                root.syncActiveLyricIndex();
-                                            }
-                                        }
-                                    }
-
-                                    Rectangle {
-                                        implicitWidth: 20
-                                        implicitHeight: 18
-                                        radius: 4
-                                        color: offPlusMa.containsMouse ? RetroTokens.surfaceContainerHigh : RetroTokens.surfaceContainer
-                                        border.width: RetroTokens.borderHairline
-                                        border.color: RetroTokens.outline
-
-                                        Text {
-                                            anchors.centerIn: parent
-                                            text: "+"
-                                            color: RetroTokens.primary
-                                            font.family: RetroTokens.fontMono
-                                            font.pixelSize: 10
-                                            font.bold: true
-                                        }
-
-                                        MouseArea {
-                                            id: offPlusMa
-                                            anchors.fill: parent
-                                            hoverEnabled: true
-                                            cursorShape: Qt.PointingHandCursor
-                                            onClicked: root.nudgeLyricOffset(0.5)
-                                        }
+                                    RetroButton {
+                                        text: "+"
+                                        variant: "secondary"
+                                        controlHeight: 24
+                                        horizontalPadding: 6
+                                        fontSize: RetroTokens.textMicro
+                                        monoFont: true
+                                        onClicked: root.nudgeLyricOffset(0.5)
                                     }
                                 }
 
-                                Rectangle {
-                                    implicitWidth: 22
-                                    implicitHeight: 18
-                                    radius: 4
-                                    color: refreshLyrMa.containsMouse ? RetroTokens.surfaceContainerHigh : RetroTokens.surfaceContainer
-                                    border.width: RetroTokens.borderHairline
-                                    border.color: RetroTokens.outline
-
-                                    Text {
-                                        anchors.centerIn: parent
-                                        text: "↻"
-                                        color: RetroTokens.primary
-                                        font.family: RetroTokens.fontMono
-                                        font.pixelSize: 11
-                                        font.bold: true
-                                    }
-
-                                    MouseArea {
-                                        id: refreshLyrMa
-                                        anchors.fill: parent
-                                        hoverEnabled: true
-                                        cursorShape: Qt.PointingHandCursor
-                                        onClicked: root.fetchLyricsNow(true)
-                                    }
+                                RetroButton {
+                                    text: "↻"
+                                    variant: "secondary"
+                                    controlHeight: 24
+                                    horizontalPadding: 6
+                                    fontSize: RetroTokens.textLabelSm
+                                    monoFont: true
+                                    onClicked: root.fetchLyricsNow(true)
                                 }
                             }
 
@@ -1047,62 +986,51 @@ Item {
                         RowLayout {
                             spacing: RetroTokens.spaceSm
 
-                            Rectangle {
-                                implicitWidth: 36
-                                implicitHeight: 36
-                                radius: 18
-                                color: RetroTokens.surfaceContainer
-                                border.width: RetroTokens.borderHairline
-                                border.color: RetroTokens.outline
-                                opacity: MusicService.canGoPrevious ? 1.0 : 0.4
-
-                                Text { anchors.centerIn: parent; text: "󰒮"; color: RetroTokens.textPrimary; font.family: RetroTokens.fontMono; font.pixelSize: 15 }
-                                MouseArea { anchors.fill: parent; enabled: MusicService.canGoPrevious; cursorShape: Qt.PointingHandCursor; onClicked: MusicService.previous() }
+                            RetroButton {
+                                text: "󰒮"
+                                variant: "secondary"
+                                enabledButton: MusicService.canGoPrevious
+                                controlHeight: 36
+                                horizontalPadding: 0
+                                fontSize: 15
+                                monoFont: true
+                                pill: true
+                                onClicked: MusicService.previous()
                             }
 
-                            Rectangle {
-                                implicitWidth: 44
-                                implicitHeight: 44
-                                radius: 22
-                                color: RetroTokens.mustard
-                                border.width: RetroTokens.borderHairline
-                                border.color: RetroTokens.primary
-                                opacity: MusicService.canToggle ? 1.0 : 0.45
-
-                                Text {
-                                    anchors.centerIn: parent
-                                    text: MusicService.isPlaying ? "󰏤" : "󰐊"
-                                    color: RetroTokens.primary
-                                    font.family: RetroTokens.fontMono
-                                    font.pixelSize: 18
-                                    font.bold: true
-                                }
-                                MouseArea { anchors.fill: parent; enabled: MusicService.canToggle; cursorShape: Qt.PointingHandCursor; onClicked: MusicService.togglePlaying() }
+                            RetroButton {
+                                text: MusicService.isPlaying ? "󰏤" : "󰐊"
+                                variant: "primary"
+                                enabledButton: MusicService.canToggle
+                                controlHeight: 44
+                                horizontalPadding: 0
+                                fontSize: 18
+                                monoFont: true
+                                pill: true
+                                onClicked: MusicService.togglePlaying()
                             }
 
-                            Rectangle {
-                                implicitWidth: 36
-                                implicitHeight: 36
-                                radius: 18
-                                color: RetroTokens.surfaceContainer
-                                border.width: RetroTokens.borderHairline
-                                border.color: RetroTokens.outline
-
-                                Text { anchors.centerIn: parent; text: "󰓛"; color: RetroTokens.textPrimary; font.family: RetroTokens.fontMono; font.pixelSize: 14 }
-                                MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: MusicService.stop() }
+                            RetroButton {
+                                text: "󰓛"
+                                variant: "secondary"
+                                controlHeight: 36
+                                horizontalPadding: 0
+                                fontSize: 14
+                                monoFont: true
+                                pill: true
+                                onClicked: MusicService.stop()
                             }
 
-                            Rectangle {
-                                implicitWidth: 36
-                                implicitHeight: 36
-                                radius: 18
-                                color: RetroTokens.surfaceContainer
-                                border.width: RetroTokens.borderHairline
-                                border.color: RetroTokens.outline
-                                opacity: MusicService.canGoNext ? 1.0 : 0.4
-
-                                Text { anchors.centerIn: parent; text: "󰒭"; color: RetroTokens.textPrimary; font.family: RetroTokens.fontMono; font.pixelSize: 15 }
-                                MouseArea { anchors.fill: parent; enabled: MusicService.canGoNext; cursorShape: Qt.PointingHandCursor; onClicked: MusicService.next() }
+                            RetroButton {
+                                text: "󰒭"
+                                variant: "secondary"
+                                enabledButton: MusicService.canGoNext
+                                controlHeight: 36
+                                horizontalPadding: 0
+                                fontSize: 15
+                                monoFont: true
+                                pill: true
+                                onClicked: MusicService.next()
                             }
                         }
 

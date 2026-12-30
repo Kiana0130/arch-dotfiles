@@ -136,6 +136,7 @@ QtObject {
     readonly property int textLabelLg: 13
     readonly property int textLabelMd: 12
     readonly property int textLabelSm: 11
+    readonly property int textMicro: 10
     readonly property int textMonoLg: 32
     readonly property int textMonoMd: 13
     readonly property int textMonoSm: 11
@@ -149,6 +150,11 @@ QtObject {
     readonly property int spaceLg: 16
     readonly property int spaceXl: 24
     readonly property int spaceSection: 32
+
+    // Ergonomic hit-target heights (Fitts's Law / desktop action zone)
+    readonly property int hitSm: 26
+    readonly property int hitMd: 30
+    readonly property int hitLg: 34
 
     readonly property int radiusSm: 6
     readonly property int radiusDefault: 10
@@ -169,6 +175,7 @@ QtObject {
     // =========================================================================
     // 6. Motion Tokens (Lightweight State Transitions — Respects SettingsStore)
     // =========================================================================
+    readonly property int durationPress: SettingsStore.animationsEnabled ? 80 : 0
     readonly property int durationState: SettingsStore.animationsEnabled ? 120 : 0
     readonly property int durationEnter: SettingsStore.animationsEnabled ? 220 : 0
     readonly property int durationExit: SettingsStore.animationsEnabled ? 160 : 0

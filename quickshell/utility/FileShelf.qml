@@ -126,56 +126,24 @@ Item {
                 }
             }
 
-            Rectangle {
-                id: pinBtn
-                readonly property bool hovered: pinMouse.containsMouse
-
-                implicitWidth: 68
-                implicitHeight: 32
-                radius: RetroTokens.radiusSm
-                color: pinBtn.hovered ? RetroTokens.caramel : RetroTokens.mustard
-                border.width: RetroTokens.borderHairline
-                border.color: RetroTokens.primary
-
-                Text {
-                    anchors.centerIn: parent
-                    text: "󰐃 Pin"
-                    color: RetroTokens.primary
-                    font.family: RetroTokens.fontLabel
-                    font.pixelSize: RetroTokens.textLabelMd
-                    font.bold: true
-                }
-
-                MouseArea {
-                    id: pinMouse
-                    anchors.fill: parent
-                    hoverEnabled: true
-                    cursorShape: Qt.PointingHandCursor
-                    onClicked: root.submitPath()
-                }
+            RetroButton {
+                text: "Pin"
+                icon: "󰐃"
+                variant: "primary"
+                controlHeight: 32
+                horizontalPadding: RetroTokens.spaceMd
+                fontSize: RetroTokens.textLabelMd
+                onClicked: root.submitPath()
             }
 
-            Rectangle {
-                implicitWidth: 32
-                implicitHeight: 32
-                radius: RetroTokens.radiusSm
-                color: RetroTokens.surfaceBright
-                border.width: RetroTokens.borderHairline
-                border.color: RetroTokens.outline
-
-                Text {
-                    anchors.centerIn: parent
-                    text: "↻"
-                    color: RetroTokens.textPrimary
-                    font.family: RetroTokens.fontMono
-                    font.pixelSize: 14
-                }
-
-                MouseArea {
-                    anchors.fill: parent
-                    cursorShape: Qt.PointingHandCursor
-                    onClicked: FileShelfStore.checkAvailability()
-                }
+            RetroButton {
+                text: "↻"
+                variant: "secondary"
+                controlHeight: 32
+                horizontalPadding: RetroTokens.spaceSm
+                fontSize: RetroTokens.textHeadlineSm
+                monoFont: true
+                onClicked: FileShelfStore.checkAvailability()
             }
         }
 

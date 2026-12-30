@@ -195,7 +195,7 @@ PaperCard {
         // --- Add Task Input Row ---
         RowLayout {
             Layout.fillWidth: true
-            spacing: 5
+            spacing: RetroTokens.spaceXs
 
             Rectangle {
                 Layout.fillWidth: true
@@ -253,61 +253,25 @@ PaperCard {
             }
 
             // Today / Any due date chip
-            Rectangle {
-                implicitWidth: dueTxt.implicitWidth + 14
-                implicitHeight: 28
-                radius: RetroTokens.radiusSm
-                color: root.assignTodayDue ? RetroTokens.stickyYellow : RetroTokens.surfaceContainer
-                border.width: RetroTokens.borderHairline
-                border.color: root.assignTodayDue ? RetroTokens.outline : RetroTokens.outlineVariant
-
-                Text {
-                    id: dueTxt
-                    anchors.centerIn: parent
-                    text: root.assignTodayDue ? "Today" : "Any"
-                    color: root.assignTodayDue ? RetroTokens.primary : RetroTokens.textMuted
-                    font.family: RetroTokens.fontLabel
-                    font.pixelSize: RetroTokens.textLabelSm
-                    font.bold: root.assignTodayDue
-                }
-
-                MouseArea {
-                    anchors.fill: parent
-                    cursorShape: Qt.PointingHandCursor
-                    onClicked: root.assignTodayDue = !root.assignTodayDue
-                }
+            RetroButton {
+                text: root.assignTodayDue ? "Today" : "Any"
+                variant: root.assignTodayDue ? "primary" : "secondary"
+                active: root.assignTodayDue
+                controlHeight: 28
+                horizontalPadding: RetroTokens.spaceSm
+                fontSize: RetroTokens.textLabelSm
+                onClicked: root.assignTodayDue = !root.assignTodayDue
             }
 
             // Add button (+)
-            Rectangle {
-                id: addBtn
-                readonly property bool hovered: addMouse.containsMouse
-
-                implicitWidth: 28
-                implicitHeight: 28
-                radius: RetroTokens.radiusSm
-                color: addBtn.hovered ? RetroTokens.mustard : RetroTokens.surfaceContainer
-                border.width: RetroTokens.borderHairline
-                border.color: RetroTokens.primary
-
-                Behavior on color { ColorAnimation { duration: RetroTokens.durationState } }
-
-                Text {
-                    anchors.centerIn: parent
-                    text: "+"
-                    color: RetroTokens.primary
-                    font.family: RetroTokens.fontMono
-                    font.pixelSize: 15
-                    font.bold: true
-                }
-
-                MouseArea {
-                    id: addMouse
-                    anchors.fill: parent
-                    hoverEnabled: true
-                    cursorShape: Qt.PointingHandCursor
-                    onClicked: root.submitNewTask()
-                }
+            RetroButton {
+                text: "+"
+                variant: "primary"
+                controlHeight: 28
+                horizontalPadding: RetroTokens.spaceSm
+                fontSize: RetroTokens.textHeadlineSm
+                monoFont: true
+                onClicked: root.submitNewTask()
             }
 
             // Esc button while typing

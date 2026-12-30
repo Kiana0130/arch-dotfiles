@@ -71,54 +71,24 @@ Item {
                 Layout.fillWidth: true
             }
 
-            Rectangle {
-                implicitWidth: dndLabel.implicitWidth + 16
-                implicitHeight: 26
-                radius: RetroTokens.radiusSm
-                color: NotificationService.dndEnabled ? RetroTokens.mustard : RetroTokens.surfaceBright
-                border.width: RetroTokens.borderHairline
-                border.color: NotificationService.dndEnabled ? RetroTokens.primary : RetroTokens.outline
-
-                Text {
-                    id: dndLabel
-                    anchors.centerIn: parent
-                    text: NotificationService.dndEnabled ? "󰂛 DND: On" : "󰂚 DND: Off"
-                    color: NotificationService.dndEnabled ? RetroTokens.primary : RetroTokens.textPrimary
-                    font.family: RetroTokens.fontLabel
-                    font.pixelSize: RetroTokens.textLabelSm
-                    font.bold: NotificationService.dndEnabled
-                }
-
-                MouseArea {
-                    anchors.fill: parent
-                    cursorShape: Qt.PointingHandCursor
-                    onClicked: NotificationService.toggleDnd()
-                }
+            RetroButton {
+                text: NotificationService.dndEnabled ? "󰂛 DND: On" : "󰂚 DND: Off"
+                variant: NotificationService.dndEnabled ? "primary" : "secondary"
+                active: NotificationService.dndEnabled
+                controlHeight: RetroTokens.hitSm
+                horizontalPadding: RetroTokens.spaceSm
+                fontSize: RetroTokens.textLabelSm
+                onClicked: NotificationService.toggleDnd()
             }
 
-            Rectangle {
-                implicitWidth: clearNotifLabel.implicitWidth + 14
-                implicitHeight: 26
-                radius: RetroTokens.radiusSm
-                color: RetroTokens.surfaceBright
-                border.width: RetroTokens.borderHairline
-                border.color: RetroTokens.outline
-                opacity: (NotificationService.history.length > 0 || NotificationService.liveNotifications.length > 0) ? 1.0 : 0.42
-
-                Text {
-                    id: clearNotifLabel
-                    anchors.centerIn: parent
-                    text: "Clear All"
-                    color: RetroTokens.error
-                    font.family: RetroTokens.fontLabel
-                    font.pixelSize: RetroTokens.textLabelSm
-                }
-
-                MouseArea {
-                    anchors.fill: parent
-                    cursorShape: Qt.PointingHandCursor
-                    onClicked: NotificationService.clearHistory()
-                }
+            RetroButton {
+                text: "Clear All"
+                variant: "danger"
+                enabledButton: NotificationService.history.length > 0 || NotificationService.liveNotifications.length > 0
+                controlHeight: RetroTokens.hitSm
+                horizontalPadding: RetroTokens.spaceSm
+                fontSize: RetroTokens.textLabelSm
+                onClicked: NotificationService.clearHistory()
             }
         }
 
@@ -179,16 +149,14 @@ Item {
                                 Layout.fillWidth: true
                             }
 
-                            Rectangle {
-                                implicitWidth: 20
-                                implicitHeight: 20
-                                radius: 4
-                                color: RetroTokens.surfaceBright
-                                border.width: 1
-                                border.color: RetroTokens.outline
-
-                                Text { anchors.centerIn: parent; text: "×"; color: RetroTokens.error; font.family: RetroTokens.fontMono; font.pixelSize: 11; font.bold: true }
-                                MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: NotificationService.dismissLive(liveCard.modelData) }
+                            RetroButton {
+                                text: "×"
+                                variant: "danger"
+                                controlHeight: 24
+                                horizontalPadding: RetroTokens.spaceXs
+                                fontSize: RetroTokens.textLabelSm
+                                monoFont: true
+                                onClicked: NotificationService.dismissLive(liveCard.modelData)
                             }
                         }
 
@@ -211,32 +179,15 @@ Item {
                             Repeater {
                                 model: liveCard.modelData.actions
 
-                                delegate: Rectangle {
+                                delegate: RetroButton {
                                     id: actionBtn
                                     required property var modelData
-
-                                    implicitWidth: actTxt.implicitWidth + 14
-                                    implicitHeight: 22
-                                    radius: 4
-                                    color: RetroTokens.mustard
-                                    border.width: 1
-                                    border.color: RetroTokens.primary
-
-                                    Text {
-                                        id: actTxt
-                                        anchors.centerIn: parent
-                                        text: actionBtn.modelData.text || actionBtn.modelData.identifier
-                                        color: RetroTokens.primary
-                                        font.family: RetroTokens.fontLabel
-                                        font.pixelSize: 10
-                                        font.bold: true
-                                    }
-
-                                    MouseArea {
-                                        anchors.fill: parent
-                                        cursorShape: Qt.PointingHandCursor
-                                        onClicked: NotificationService.invokeAction(actionBtn.modelData)
-                                    }
+                                    text: actionBtn.modelData.text || actionBtn.modelData.identifier
+                                    variant: "primary"
+                                    controlHeight: RetroTokens.hitSm
+                                    horizontalPadding: RetroTokens.spaceSm
+                                    fontSize: RetroTokens.textMicro
+                                    onClicked: NotificationService.invokeAction(actionBtn.modelData)
                                 }
                             }
                         }

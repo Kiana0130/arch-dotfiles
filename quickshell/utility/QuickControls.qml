@@ -2,6 +2,7 @@ pragma ComponentBehavior: Bound
 
 import QtQuick
 import QtQuick.Layouts
+import Quickshell
 import Quickshell.Io
 import Quickshell.Networking
 import Quickshell.Bluetooth
@@ -27,6 +28,15 @@ Item {
     property int brightnessPercent: -1
     property bool brightnessAvailable: false
     property string brightnessStatus: "Checking..."
+
+    // Panel view switcher: "connectivity" (Wi-Fi & Bluetooth) | "audio" (Per-App Audio Routing & Mixer)
+    property string panelView: "connectivity"
+    readonly property string audioRouterScript: Quickshell.shellDir + "/../scripts/audio-routing.py"
+    property bool audioLoading: false
+    property bool audioAvailable: true
+    property string audioError: ""
+    property var audioSinks: []
+    property var audioStreams: []
 
     // Transient Wi-Fi password entry state (cleared immediately on submit/cancel)
     property var pendingWifiNetwork: null
@@ -236,8 +246,58 @@ Item {
         brightnessAction.exec(["brightnessctl", "set", clamped + "%"]);
     }
 
+    function sinkIconForKind(kind) {
+        if (kind === "bluetooth") return "󰋋";
+        if (kind === "headphone") return "󰋋";
+        if (kind === "hdmi") return "󰡁";
+        if (kind === "usb") return "󰕾";
+        if (kind === "effects") return "󰺢";
+        return "󰓃";
+    }
+
+    function refreshAudioRouting() {
+        if (audioListProc.running) return;
+        root.audioLoading = true;
+        audioListProc.exec(["python3", root.audioRouterScript, "list"]);
+    }
+
+    function runAudioAction(args, feedbackMsg) {
+        if (feedbackMsg && feedbackMsg.length > 0) {
+            root.feedbackIsError = false;
+            root.actionFeedback = feedbackMsg;
+        }
+        audioActionProc.exec(["python3", root.audioRouterScript].concat(args));
+    }
+
+    function setDefaultSink(sinkName, shortName) {
+        root.runAudioAction(["set-default", sinkName], "Default output → " + shortName);
+    }
+
+    function setSinkVolume(sinkName, pct) {
+        const clamped = Math.max(0, Math.min(100, Math.round(pct)));
+        root.runAudioAction(["sink-volume", sinkName, String(clamped)], "");
+    }
+
+    function toggleSinkMute(sinkName) {
+        root.runAudioAction(["sink-mute", sinkName], "");
+    }
+
+    function moveStreamToSink(streamId, appName, sinkName, sinkShortName) {
+        root.runAudioAction(["move", String(streamId), sinkName], "Routed " + appName + " → " + sinkShortName);
+    }
+
+    function setStreamVolume(streamId, pct) {
+        const clamped = Math.max(0, Math.min(100, Math.round(pct)));
+        root.runAudioAction(["stream-volume", String(streamId), String(clamped)], "");
+    }
+
+    function toggleStreamMute(streamId) {
+        root.runAudioAction(["stream-mute", String(streamId)], "");
+    }
+
     Component.onCompleted: {
         root.refreshBrightness();
+        root.refreshAudioRouting();
         SystemStatusService.refreshFallbackVolume();
         if (SystemStatusService.wifiEnabled) {
             root.triggerWifiScan();
@@ -329,6 +389,55 @@ Item {
         }
     }
 
+    // On-demand PipeWire per-app audio routing query (zero background polling)
+    Process {
+        id: audioListProc
+        stdout: StdioCollector {
+            id: audioListStdout
+            onStreamFinished: {
+                root.audioLoading = false;
+                const raw = (audioListStdout.text || "").trim();
+                if (raw.length === 0) {
+                    root.audioAvailable = false;
+                    root.audioError = "No audio routing data";
+                    return;
+                }
+                try {
+                    const parsed = JSON.parse(raw);
+                    root.audioAvailable = parsed.ok === true;
+                    root.audioSinks = Array.isArray(parsed.sinks) ? parsed.sinks : [];
+                    root.audioStreams = Array.isArray(parsed.streams) ? parsed.streams : [];
+                    root.audioError = (typeof parsed.message === "string") ? parsed.message : "";
+                } catch (err) {
+                    root.audioAvailable = false;
+                    root.audioError = "Failed to parse PipeWire audio state";
+                }
+            }
+        }
+        onExited: root.audioLoading = false
+    }
+
+    Process {
+        id: audioActionProc
+        stdout: StdioCollector {
+            id: audioActionStdout
+            onStreamFinished: {
+                const raw = (audioActionStdout.text || "").trim();
+                if (raw.length === 0) return;
+                try {
+                    const parsed = JSON.parse(raw);
+                    if (parsed.ok !== true && parsed.message) {
+                        root.feedbackIsError = true;
+                        root.actionFeedback = parsed.message;
+                    }
+                } catch (err) {
+                    // Ignore malformed action response; refresh will reflect live state
+                }
+            }
+        }
+        onExited: root.refreshAudioRouting()
+    }
+
     ColumnLayout {
         anchors.fill: parent
         anchors.margins: RetroTokens.spaceMd
@@ -339,44 +448,96 @@ Item {
             Layout.fillWidth: true
             spacing: RetroTokens.spaceSm
 
-            // Volume Control Card
+            // Volume Control Card (+ Audio Routing / Mixer Toggle)
             Rectangle {
                 Layout.fillWidth: true
-                implicitHeight: 54
+                implicitHeight: 56
                 radius: RetroTokens.radiusSm
-                color: RetroTokens.surfaceBright
+                color: root.panelView === "audio" ? RetroTokens.stickyCream : RetroTokens.surfaceBright
                 border.width: RetroTokens.borderHairline
-                border.color: RetroTokens.outline
+                border.color: root.panelView === "audio" ? RetroTokens.primary : RetroTokens.outline
+
+                Behavior on color { ColorAnimation { duration: RetroTokens.durationState } }
 
                 ColumnLayout {
                     anchors.fill: parent
-                    anchors.margins: 8
-                    spacing: 4
+                    anchors.margins: RetroTokens.spaceSm
+                    spacing: RetroTokens.spaceXs
 
                     RowLayout {
                         Layout.fillWidth: true
+                        spacing: RetroTokens.spaceXs
+
                         Text {
                             text: SystemStatusService.audioMuted ? "󰖁 Muted" : "󰕾 Volume"
                             color: SystemStatusService.audioMuted ? RetroTokens.error : RetroTokens.textPrimary
                             font.family: RetroTokens.fontLabel
-                            font.pixelSize: 11
+                            font.pixelSize: RetroTokens.textLabelSm
                             font.bold: true
                             Layout.fillWidth: true
                             MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: SystemStatusService.toggleMute() }
                         }
+
                         Text {
                             text: SystemStatusService.audioMuted ? "0%" : (SystemStatusService.volumePercent + "%")
-                            color: RetroTokens.secondary
+                            color: SystemStatusService.audioMuted ? RetroTokens.error : RetroTokens.secondary
                             font.family: RetroTokens.fontMono
-                            font.pixelSize: 11
+                            font.pixelSize: RetroTokens.textMonoSm
                             font.bold: true
+                        }
+
+                        // Per-App Audio Routing / Mixer toggle pill (ergonomic hit target)
+                        Rectangle {
+                            id: mixerToggleBtn
+                            readonly property bool active: root.panelView === "audio"
+                            readonly property bool hovered: mixerToggleMa.containsMouse
+
+                            implicitWidth: mixerToggleTxt.implicitWidth + 14
+                            implicitHeight: 22
+                            radius: RetroTokens.radiusSm
+                            color: mixerToggleBtn.active
+                                ? RetroTokens.mustard
+                                : (mixerToggleBtn.hovered ? RetroTokens.stickyYellow : RetroTokens.surfaceContainer)
+                            border.width: RetroTokens.borderHairline
+                            border.color: (mixerToggleBtn.active || mixerToggleBtn.hovered) ? RetroTokens.primary : RetroTokens.outline
+                            scale: mixerToggleMa.pressed ? 0.96 : 1.0
+
+                            Behavior on color { ColorAnimation { duration: RetroTokens.durationState } }
+                            Behavior on scale { NumberAnimation { duration: SettingsStore.animationsEnabled ? 80 : 0; easing.type: Easing.OutCubic } }
+
+                            Text {
+                                id: mixerToggleTxt
+                                anchors.centerIn: parent
+                                text: mixerToggleBtn.active
+                                    ? "󰓃 Mixer"
+                                    : (root.audioStreams.length > 0
+                                        ? ("󰓃 Route (" + root.audioStreams.length + ")")
+                                        : "󰓃 Route")
+                                color: RetroTokens.primary
+                                font.family: RetroTokens.fontLabel
+                                font.pixelSize: 10
+                                font.bold: true
+                            }
+
+                            MouseArea {
+                                id: mixerToggleMa
+                                anchors.fill: parent
+                                hoverEnabled: true
+                                cursorShape: Qt.PointingHandCursor
+                                onClicked: {
+                                    root.panelView = (root.panelView === "audio") ? "connectivity" : "audio";
+                                    if (root.panelView === "audio") {
+                                        root.refreshAudioRouting();
+                                    }
+                                }
+                            }
                         }
                     }
 
                     Rectangle {
                         id: qcVolTrack
                         Layout.fillWidth: true
-                        Layout.preferredHeight: 8
+                        Layout.preferredHeight: 9
                         radius: 4
                         color: RetroTokens.surfaceContainerHigh
                         border.width: 1
@@ -388,6 +549,10 @@ Item {
                             width: Math.round(parent.width * Math.min(1.0, SystemStatusService.volumePercent / 100.0))
                             radius: 3
                             color: SystemStatusService.audioMuted ? RetroTokens.outlineVariant : RetroTokens.mustard
+
+                            Behavior on width {
+                                NumberAnimation { duration: SettingsStore.animationsEnabled ? 85 : 0; easing.type: Easing.OutCubic }
+                            }
                         }
 
                         MouseArea {
@@ -395,6 +560,11 @@ Item {
                             cursorShape: Qt.PointingHandCursor
                             onClicked: function(mouse) {
                                 SystemStatusService.setVolumePercent((mouse.x / Math.max(1, qcVolTrack.width)) * 100);
+                            }
+                            onPositionChanged: function(mouse) {
+                                if (pressed) {
+                                    SystemStatusService.setVolumePercent((mouse.x / Math.max(1, qcVolTrack.width)) * 100);
+                                }
                             }
                         }
                     }
@@ -510,8 +680,9 @@ Item {
             }
         }
 
-        // --- Row 2: Two-Column Full Wi-Fi Selector (Left) + Bluetooth Manager (Right) ---
+        // --- Row 2A: Two-Column Full Wi-Fi Selector (Left) + Bluetooth Manager (Right) ---
         RowLayout {
+            visible: root.panelView === "connectivity"
             Layout.fillWidth: true
             Layout.fillHeight: true
             spacing: RetroTokens.spaceSm
@@ -533,60 +704,41 @@ Item {
                     // Wi-Fi Header + Scan + Power Toggle
                     RowLayout {
                         Layout.fillWidth: true
-                        spacing: 5
+                        spacing: RetroTokens.spaceXs
 
                         Text {
                             text: "󰤨 WI-FI"
                             color: RetroTokens.textPrimary
                             font.family: RetroTokens.fontHeadline
-                            font.pixelSize: 12
+                            font.pixelSize: RetroTokens.textLabelMd
                             font.bold: true
                             Layout.fillWidth: true
                         }
 
-                        Rectangle {
+                        RetroButton {
                             visible: SystemStatusService.wifiEnabled
-                            implicitWidth: scanWifiTxt.implicitWidth + 12
-                            implicitHeight: 22
-                            radius: RetroTokens.radiusSm
-                            color: root.wifiScanning ? RetroTokens.stickyYellow : RetroTokens.surfaceContainer
-                            border.width: 1
-                            border.color: root.wifiScanning ? RetroTokens.primary : RetroTokens.outline
-
-                            Text {
-                                id: scanWifiTxt
-                                anchors.centerIn: parent
-                                text: root.wifiScanning ? "Scanning..." : "Scan"
-                                color: RetroTokens.textPrimary
-                                font.family: RetroTokens.fontMono
-                                font.pixelSize: 10
-                            }
-                            MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: root.triggerWifiScan() }
+                            text: root.wifiScanning ? "Scanning..." : "Scan"
+                            variant: root.wifiScanning ? "primary" : "secondary"
+                            active: root.wifiScanning
+                            controlHeight: RetroTokens.hitSm
+                            horizontalPadding: RetroTokens.spaceSm
+                            fontSize: RetroTokens.textMicro
+                            monoFont: true
+                            onClicked: root.triggerWifiScan()
                         }
 
-                        Rectangle {
-                            implicitWidth: 42
-                            implicitHeight: 22
-                            radius: 11
-                            color: SystemStatusService.wifiEnabled ? RetroTokens.mustard : RetroTokens.surfaceContainer
-                            border.width: 1
-                            border.color: RetroTokens.primary
-
-                            Text {
-                                anchors.centerIn: parent
-                                text: SystemStatusService.wifiEnabled ? "ON" : "OFF"
-                                color: RetroTokens.primary
-                                font.family: RetroTokens.fontMono
-                                font.pixelSize: 10
-                                font.bold: true
-                            }
-                            MouseArea {
-                                anchors.fill: parent
-                                cursorShape: Qt.PointingHandCursor
-                                onClicked: {
-                                    SystemStatusService.toggleWifi();
-                                    if (SystemStatusService.wifiEnabled) root.triggerWifiScan();
-                                }
+                        RetroButton {
+                            text: SystemStatusService.wifiEnabled ? "ON" : "OFF"
+                            variant: SystemStatusService.wifiEnabled ? "primary" : "secondary"
+                            active: SystemStatusService.wifiEnabled
+                            controlHeight: RetroTokens.hitSm
+                            horizontalPadding: RetroTokens.spaceSm
+                            fontSize: RetroTokens.textMicro
+                            monoFont: true
+                            pill: true
+                            onClicked: {
+                                SystemStatusService.toggleWifi();
+                                if (SystemStatusService.wifiEnabled) root.triggerWifiScan();
                             }
                         }
                     }
@@ -648,24 +800,23 @@ Item {
                                     }
                                 }
 
-                                Rectangle {
-                                    implicitWidth: 46
-                                    implicitHeight: 24
-                                    radius: 4
-                                    color: RetroTokens.primary
-                                    Text { anchors.centerIn: parent; text: "Join"; color: RetroTokens.textOnPrimary; font.family: RetroTokens.fontLabel; font.pixelSize: 10; font.bold: true }
-                                    MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: root.submitWifiPassword() }
+                                RetroButton {
+                                    text: "Join"
+                                    variant: "primary"
+                                    controlHeight: RetroTokens.hitSm
+                                    horizontalPadding: RetroTokens.spaceSm
+                                    fontSize: RetroTokens.textMicro
+                                    onClicked: root.submitWifiPassword()
                                 }
 
-                                Rectangle {
-                                    implicitWidth: 22
-                                    implicitHeight: 24
-                                    radius: 4
-                                    color: RetroTokens.surfaceBright
-                                    border.width: 1
-                                    border.color: RetroTokens.outline
-                                    Text { anchors.centerIn: parent; text: "×"; color: RetroTokens.error; font.family: RetroTokens.fontMono; font.pixelSize: 11 }
-                                    MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: root.cancelWifiPassword() }
+                                RetroButton {
+                                    text: "×"
+                                    variant: "danger"
+                                    controlHeight: RetroTokens.hitSm
+                                    horizontalPadding: RetroTokens.spaceXs
+                                    fontSize: RetroTokens.textLabelSm
+                                    monoFont: true
+                                    onClicked: root.cancelWifiPassword()
                                 }
                             }
                         }
@@ -754,29 +905,13 @@ Item {
                                     }
                                 }
 
-                                Rectangle {
-                                    implicitWidth: netActTxt.implicitWidth + 12
-                                    implicitHeight: 22
-                                    radius: 4
-                                    color: netRow.isConnected ? RetroTokens.surfaceBright : RetroTokens.mustard
-                                    border.width: 1
-                                    border.color: RetroTokens.primary
-
-                                    Text {
-                                        id: netActTxt
-                                        anchors.centerIn: parent
-                                        text: netRow.isConnected ? "Disconnect" : "Connect"
-                                        color: RetroTokens.primary
-                                        font.family: RetroTokens.fontLabel
-                                        font.pixelSize: 10
-                                        font.bold: true
-                                    }
-
-                                    MouseArea {
-                                        anchors.fill: parent
-                                        cursorShape: Qt.PointingHandCursor
-                                        onClicked: root.connectWifiItem(netRow.net)
-                                    }
+                                RetroButton {
+                                    text: netRow.isConnected ? "Disconnect" : "Connect"
+                                    variant: netRow.isConnected ? "secondary" : "primary"
+                                    controlHeight: RetroTokens.hitSm
+                                    horizontalPadding: RetroTokens.spaceSm
+                                    fontSize: RetroTokens.textMicro
+                                    onClicked: root.connectWifiItem(netRow.net)
                                 }
                             }
                         }
@@ -801,58 +936,39 @@ Item {
                     // Bluetooth Header + Scan + Power Toggle
                     RowLayout {
                         Layout.fillWidth: true
-                        spacing: 5
+                        spacing: RetroTokens.spaceXs
 
                         Text {
                             text: "󰂯 BLUETOOTH"
                             color: RetroTokens.textPrimary
                             font.family: RetroTokens.fontHeadline
-                            font.pixelSize: 12
+                            font.pixelSize: RetroTokens.textLabelMd
                             font.bold: true
                             Layout.fillWidth: true
                         }
 
-                        Rectangle {
+                        RetroButton {
                             visible: root.btAdapter && root.btAdapter.enabled
-                            implicitWidth: scanBtTxt.implicitWidth + 12
-                            implicitHeight: 22
-                            radius: RetroTokens.radiusSm
-                            color: (root.btAdapter && root.btAdapter.discovering) ? RetroTokens.stickyYellow : RetroTokens.surfaceContainer
-                            border.width: 1
-                            border.color: (root.btAdapter && root.btAdapter.discovering) ? RetroTokens.primary : RetroTokens.outline
-
-                            Text {
-                                id: scanBtTxt
-                                anchors.centerIn: parent
-                                text: (root.btAdapter && root.btAdapter.discovering) ? "Discovering..." : "Scan"
-                                color: RetroTokens.textPrimary
-                                font.family: RetroTokens.fontMono
-                                font.pixelSize: 10
-                            }
-                            MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: root.toggleBtScan() }
+                            text: (root.btAdapter && root.btAdapter.discovering) ? "Discovering..." : "Scan"
+                            variant: (root.btAdapter && root.btAdapter.discovering) ? "primary" : "secondary"
+                            active: root.btAdapter && root.btAdapter.discovering
+                            controlHeight: RetroTokens.hitSm
+                            horizontalPadding: RetroTokens.spaceSm
+                            fontSize: RetroTokens.textMicro
+                            monoFont: true
+                            onClicked: root.toggleBtScan()
                         }
 
-                        Rectangle {
-                            implicitWidth: 42
-                            implicitHeight: 22
-                            radius: 11
-                            color: (root.btAdapter && root.btAdapter.enabled) ? RetroTokens.mustard : RetroTokens.surfaceContainer
-                            border.width: 1
-                            border.color: RetroTokens.primary
-
-                            Text {
-                                anchors.centerIn: parent
-                                text: (root.btAdapter && root.btAdapter.enabled) ? "ON" : "OFF"
-                                color: RetroTokens.primary
-                                font.family: RetroTokens.fontMono
-                                font.pixelSize: 10
-                                font.bold: true
-                            }
-                            MouseArea {
-                                anchors.fill: parent
-                                cursorShape: Qt.PointingHandCursor
-                                onClicked: SystemStatusService.toggleBluetooth()
-                            }
+                        RetroButton {
+                            text: (root.btAdapter && root.btAdapter.enabled) ? "ON" : "OFF"
+                            variant: (root.btAdapter && root.btAdapter.enabled) ? "primary" : "secondary"
+                            active: root.btAdapter && root.btAdapter.enabled
+                            controlHeight: RetroTokens.hitSm
+                            horizontalPadding: RetroTokens.spaceSm
+                            fontSize: RetroTokens.textMicro
+                            monoFont: true
+                            pill: true
+                            onClicked: SystemStatusService.toggleBluetooth()
                         }
                     }
 
@@ -957,50 +1073,29 @@ Item {
                                             }
                                         }
 
-                                        Rectangle {
-                                            implicitWidth: btConnTxt.implicitWidth + 10
-                                            implicitHeight: 22
-                                            radius: 4
-                                            color: pDevCard.modelData.connected ? RetroTokens.surfaceBright : RetroTokens.mustard
-                                            border.width: 1
-                                            border.color: RetroTokens.primary
-
-                                            Text {
-                                                id: btConnTxt
-                                                anchors.centerIn: parent
-                                                text: pDevCard.modelData.connected ? "Disconn" : "Connect"
-                                                color: RetroTokens.primary
-                                                font.family: RetroTokens.fontLabel
-                                                font.pixelSize: 10
-                                                font.bold: true
-                                            }
-                                            MouseArea {
-                                                anchors.fill: parent
-                                                cursorShape: Qt.PointingHandCursor
-                                                onClicked: {
-                                                    if (pDevCard.modelData.connected) {
-                                                        pDevCard.modelData.disconnect();
-                                                    } else {
-                                                        pDevCard.modelData.connect();
-                                                    }
+                                        RetroButton {
+                                            text: pDevCard.modelData.connected ? "Disconn" : "Connect"
+                                            variant: pDevCard.modelData.connected ? "secondary" : "primary"
+                                            controlHeight: RetroTokens.hitSm
+                                            horizontalPadding: RetroTokens.spaceSm
+                                            fontSize: RetroTokens.textMicro
+                                            onClicked: {
+                                                if (pDevCard.modelData.connected) {
+                                                    pDevCard.modelData.disconnect();
+                                                } else {
+                                                    pDevCard.modelData.connect();
                                                 }
                                             }
                                         }
 
-                                        Rectangle {
-                                            implicitWidth: 20
-                                            implicitHeight: 22
-                                            radius: 4
-                                            color: RetroTokens.surfaceBright
-                                            border.width: 1
-                                            border.color: RetroTokens.outlineVariant
-
-                                            Text { anchors.centerIn: parent; text: "×"; color: RetroTokens.error; font.family: RetroTokens.fontMono; font.pixelSize: 11 }
-                                            MouseArea {
-                                                anchors.fill: parent
-                                                cursorShape: Qt.PointingHandCursor
-                                                onClicked: root.removeBtDevice(pDevCard.modelData)
-                                            }
+                                        RetroButton {
+                                            text: "×"
+                                            variant: "danger"
+                                            controlHeight: RetroTokens.hitSm
+                                            horizontalPadding: RetroTokens.spaceXs
+                                            fontSize: RetroTokens.textLabelSm
+                                            monoFont: true
+                                            onClicked: root.removeBtDevice(pDevCard.modelData)
                                         }
                                     }
                                 }
@@ -1064,22 +1159,15 @@ Item {
                                             }
                                         }
 
-                                        Rectangle {
-                                            implicitWidth: 42
-                                            implicitHeight: 22
-                                            radius: 4
-                                            color: RetroTokens.surfaceContainer
-                                            border.width: 1
-                                            border.color: RetroTokens.outline
-
-                                            Text { anchors.centerIn: parent; text: "Pair"; color: RetroTokens.textPrimary; font.family: RetroTokens.fontLabel; font.pixelSize: 10; font.bold: true }
-                                            MouseArea {
-                                                anchors.fill: parent
-                                                cursorShape: Qt.PointingHandCursor
-                                                onClicked: {
-                                                    dDevCard.modelData.pair();
-                                                    root.actionFeedback = "Pairing with " + (dDevCard.modelData.name || dDevCard.modelData.address) + "...";
-                                                }
+                                        RetroButton {
+                                            text: "Pair"
+                                            variant: "secondary"
+                                            controlHeight: RetroTokens.hitSm
+                                            horizontalPadding: RetroTokens.spaceSm
+                                            fontSize: RetroTokens.textMicro
+                                            onClicked: {
+                                                dDevCard.modelData.pair();
+                                                root.actionFeedback = "Pairing with " + (dDevCard.modelData.name || dDevCard.modelData.address) + "...";
                                             }
                                         }
                                     }
@@ -1091,9 +1179,649 @@ Item {
             }
         }
 
-        // Footer feedback strip
+        // --- Row 2B: Per-App Audio Routing & Output Mixer (PipeWire / pactl) ---
+        // Follows all 6 UI/UX principles:
+        //  1. Visual Hierarchy : Output Devices (Left) vs Per-App Routing Cards (Right)
+        //  2. Spacing System   : Strict 4/8/12px RetroTokens rhythm
+        //  3. Type Scale       : HeadlineSm -> BodySm -> MonoSm
+        //  4. Semantic Color   : success (default/playing), mustard (active route), error (muted)
+        //  5. Ergonomic Zone   : 28-32px tactile route chips & bottom-right Refresh / Back controls
+        //  6. Micro-Interaction: Hover tints, press scale, animated slider width
+        ColumnLayout {
+            visible: root.panelView === "audio"
+            Layout.fillWidth: true
+            Layout.fillHeight: true
+            spacing: RetroTokens.spaceSm
+
+            RowLayout {
+                Layout.fillWidth: true
+                Layout.fillHeight: true
+                spacing: RetroTokens.spaceSm
+
+                // ================= LEFT: OUTPUT DEVICES (SINKS) =================
+                Rectangle {
+                    Layout.preferredWidth: 270
+                    Layout.fillHeight: true
+                    radius: RetroTokens.radiusMd
+                    color: RetroTokens.surfaceBright
+                    border.width: RetroTokens.borderHairline
+                    border.color: RetroTokens.outline
+
+                    ColumnLayout {
+                        anchors.fill: parent
+                        anchors.margins: RetroTokens.spaceMd
+                        spacing: RetroTokens.spaceSm
+
+                        RowLayout {
+                            Layout.fillWidth: true
+                            spacing: RetroTokens.spaceXs
+
+                            Text {
+                                text: "󰓃 OUTPUT DEVICES"
+                                color: RetroTokens.textPrimary
+                                font.family: RetroTokens.fontHeadline
+                                font.pixelSize: RetroTokens.textLabelMd
+                                font.bold: true
+                                Layout.fillWidth: true
+                            }
+
+                            Text {
+                                text: root.audioSinks.length + " found"
+                                color: RetroTokens.textMuted
+                                font.family: RetroTokens.fontMono
+                                font.pixelSize: 10
+                            }
+                        }
+
+                        // Empty / unavailable sinks state
+                        Item {
+                            visible: root.audioSinks.length === 0
+                            Layout.fillWidth: true
+                            Layout.fillHeight: true
+
+                            Text {
+                                anchors.centerIn: parent
+                                width: parent.width - 12
+                                horizontalAlignment: Text.AlignHCenter
+                                wrapMode: Text.WordWrap
+                                text: root.audioLoading
+                                    ? "Detecting PipeWire outputs..."
+                                    : (root.audioError.length > 0 ? root.audioError : "No audio outputs detected.")
+                                color: RetroTokens.textMuted
+                                font.family: RetroTokens.fontBody
+                                font.pixelSize: RetroTokens.textBodySm
+                            }
+                        }
+
+                        ListView {
+                            id: sinkListView
+                            visible: root.audioSinks.length > 0
+                            Layout.fillWidth: true
+                            Layout.fillHeight: true
+                            spacing: RetroTokens.spaceSm
+                            clip: true
+                            boundsBehavior: Flickable.StopAtBounds
+                            model: root.audioSinks
+
+                            delegate: Rectangle {
+                                id: sinkCard
+                                required property var modelData
+                                readonly property bool isDef: modelData && modelData.isDefault === true
+                                readonly property bool isMuted: modelData && modelData.muted === true
+                                readonly property int volPct: modelData ? Number(modelData.volume || 0) : 0
+
+                                width: sinkListView.width
+                                implicitHeight: sinkCardCol.implicitHeight + 16
+                                radius: RetroTokens.radiusSm
+                                color: sinkCard.isDef ? RetroTokens.stickyCream : RetroTokens.surfaceContainerLow
+                                border.width: RetroTokens.borderHairline
+                                border.color: sinkCard.isDef ? RetroTokens.primary : RetroTokens.outlineVariant
+
+                                ColumnLayout {
+                                    id: sinkCardCol
+                                    anchors.fill: parent
+                                    anchors.margins: RetroTokens.spaceSm
+                                    spacing: RetroTokens.spaceSm
+
+                                    RowLayout {
+                                        Layout.fillWidth: true
+                                        spacing: RetroTokens.spaceSm
+
+                                        Rectangle {
+                                            Layout.preferredWidth: 28
+                                            Layout.preferredHeight: 28
+                                            radius: 14
+                                            color: sinkCard.isMuted
+                                                ? RetroTokens.errorContainer
+                                                : (sinkCard.isDef ? RetroTokens.mustard : RetroTokens.surfaceContainer)
+                                            border.width: RetroTokens.borderHairline
+                                            border.color: sinkCard.isMuted ? RetroTokens.error : RetroTokens.primary
+
+                                            Text {
+                                                anchors.centerIn: parent
+                                                text: sinkCard.isMuted ? "󰖁" : root.sinkIconForKind(sinkCard.modelData.kind)
+                                                color: sinkCard.isMuted ? RetroTokens.error : RetroTokens.primary
+                                                font.family: RetroTokens.fontMono
+                                                font.pixelSize: 13
+                                            }
+
+                                            MouseArea {
+                                                anchors.fill: parent
+                                                cursorShape: Qt.PointingHandCursor
+                                                onClicked: root.toggleSinkMute(sinkCard.modelData.name)
+                                            }
+                                        }
+
+                                        ColumnLayout {
+                                            Layout.fillWidth: true
+                                            spacing: 1
+
+                                            Text {
+                                                text: sinkCard.modelData.shortName || "Audio Output"
+                                                color: RetroTokens.textPrimary
+                                                font.family: RetroTokens.fontTitle
+                                                font.pixelSize: RetroTokens.textBodySm
+                                                font.bold: true
+                                                elide: Text.ElideRight
+                                                Layout.fillWidth: true
+                                            }
+
+                                            Text {
+                                                text: sinkCard.modelData.description || ""
+                                                color: RetroTokens.textMuted
+                                                font.family: RetroTokens.fontMono
+                                                font.pixelSize: 9
+                                                elide: Text.ElideRight
+                                                Layout.fillWidth: true
+                                            }
+                                        }
+
+                                        // Semantic Default badge or Set Default button
+                                        Rectangle {
+                                            id: defSinkBtn
+                                            readonly property bool hovered: defSinkMa.containsMouse
+                                            implicitWidth: defSinkTxt.implicitWidth + 12
+                                            implicitHeight: 24
+                                            radius: 4
+                                            color: sinkCard.isDef
+                                                ? RetroTokens.success
+                                                : (defSinkBtn.hovered ? RetroTokens.mustard : RetroTokens.surfaceBright)
+                                            border.width: RetroTokens.borderHairline
+                                            border.color: sinkCard.isDef ? RetroTokens.success : RetroTokens.outline
+                                            scale: defSinkMa.pressed ? 0.96 : 1.0
+
+                                            Behavior on color { ColorAnimation { duration: RetroTokens.durationState } }
+                                            Behavior on scale { NumberAnimation { duration: SettingsStore.animationsEnabled ? 80 : 0 } }
+
+                                            Text {
+                                                id: defSinkTxt
+                                                anchors.centerIn: parent
+                                                text: sinkCard.isDef ? "Default" : "Use"
+                                                color: sinkCard.isDef ? RetroTokens.textOnPrimary : RetroTokens.primary
+                                                font.family: RetroTokens.fontLabel
+                                                font.pixelSize: 10
+                                                font.bold: true
+                                            }
+
+                                            MouseArea {
+                                                id: defSinkMa
+                                                anchors.fill: parent
+                                                enabled: !sinkCard.isDef
+                                                hoverEnabled: true
+                                                cursorShape: enabled ? Qt.PointingHandCursor : Qt.ArrowCursor
+                                                onClicked: root.setDefaultSink(sinkCard.modelData.name, sinkCard.modelData.shortName)
+                                            }
+                                        }
+                                    }
+
+                                    // Per-output volume bar
+                                    RowLayout {
+                                        Layout.fillWidth: true
+                                        spacing: RetroTokens.spaceSm
+
+                                        Rectangle {
+                                            id: sinkVolBar
+                                            Layout.fillWidth: true
+                                            Layout.preferredHeight: 8
+                                            radius: 4
+                                            color: RetroTokens.surfaceContainerHigh
+                                            border.width: 1
+                                            border.color: RetroTokens.outline
+                                            clip: true
+
+                                            Rectangle {
+                                                anchors.left: parent.left; anchors.top: parent.top; anchors.bottom: parent.bottom
+                                                width: Math.round(parent.width * Math.min(1.0, sinkCard.volPct / 100.0))
+                                                radius: 3
+                                                color: sinkCard.isMuted ? RetroTokens.error : (sinkCard.isDef ? RetroTokens.mustard : RetroTokens.caramel)
+
+                                                Behavior on width { NumberAnimation { duration: SettingsStore.animationsEnabled ? 80 : 0 } }
+                                            }
+
+                                            MouseArea {
+                                                anchors.fill: parent
+                                                cursorShape: Qt.PointingHandCursor
+                                                onClicked: function(mouse) {
+                                                    root.setSinkVolume(sinkCard.modelData.name, (mouse.x / Math.max(1, sinkVolBar.width)) * 100);
+                                                }
+                                            }
+                                        }
+
+                                        Text {
+                                            Layout.preferredWidth: 34
+                                            horizontalAlignment: Text.AlignRight
+                                            text: sinkCard.isMuted ? "Mute" : (sinkCard.volPct + "%")
+                                            color: sinkCard.isMuted ? RetroTokens.error : RetroTokens.textMuted
+                                            font.family: RetroTokens.fontMono
+                                            font.pixelSize: 10
+                                            font.bold: true
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+
+                // ================= RIGHT: PER-APP AUDIO ROUTING =================
+                Rectangle {
+                    Layout.fillWidth: true
+                    Layout.fillHeight: true
+                    radius: RetroTokens.radiusMd
+                    color: RetroTokens.surfaceBright
+                    border.width: RetroTokens.borderHairline
+                    border.color: RetroTokens.outline
+
+                    ColumnLayout {
+                        anchors.fill: parent
+                        anchors.margins: RetroTokens.spaceMd
+                        spacing: RetroTokens.spaceSm
+
+                        RowLayout {
+                            Layout.fillWidth: true
+                            spacing: RetroTokens.spaceSm
+
+                            Text {
+                                text: "󰎈 APP AUDIO ROUTING"
+                                color: RetroTokens.textPrimary
+                                font.family: RetroTokens.fontHeadline
+                                font.pixelSize: RetroTokens.textLabelMd
+                                font.bold: true
+                                Layout.fillWidth: true
+                            }
+
+                            Text {
+                                text: root.audioSinks.length >= 2
+                                    ? "Split Bluetooth & Speaker per app"
+                                    : "Connect Bluetooth to split outputs"
+                                color: root.audioSinks.length >= 2 ? RetroTokens.success : RetroTokens.textMuted
+                                font.family: RetroTokens.fontMono
+                                font.pixelSize: 10
+                            }
+                        }
+
+                        // Empty streams state
+                        Item {
+                            visible: root.audioStreams.length === 0
+                            Layout.fillWidth: true
+                            Layout.fillHeight: true
+
+                            ColumnLayout {
+                                anchors.centerIn: parent
+                                width: parent.width - 24
+                                spacing: RetroTokens.spaceXs
+
+                                Text {
+                                    Layout.alignment: Qt.AlignHCenter
+                                    text: "󰝛"
+                                    color: RetroTokens.outlineVariant
+                                    font.family: RetroTokens.fontMono
+                                    font.pixelSize: 26
+                                }
+
+                                Text {
+                                    Layout.alignment: Qt.AlignHCenter
+                                    text: "No Apps Playing Audio"
+                                    color: RetroTokens.textPrimary
+                                    font.family: RetroTokens.fontHeadline
+                                    font.pixelSize: RetroTokens.textBodyMd
+                                    font.bold: true
+                                }
+
+                                Text {
+                                    Layout.fillWidth: true
+                                    horizontalAlignment: Text.AlignHCenter
+                                    wrapMode: Text.WordWrap
+                                    text: "Play music (Spotify/MPV) or YouTube (Brave) to route each app independently to Bluetooth or Laptop Speaker."
+                                    color: RetroTokens.textMuted
+                                    font.family: RetroTokens.fontBody
+                                    font.pixelSize: RetroTokens.textBodySm
+                                }
+                            }
+                        }
+
+                        ListView {
+                            id: streamListView
+                            visible: root.audioStreams.length > 0
+                            Layout.fillWidth: true
+                            Layout.fillHeight: true
+                            spacing: RetroTokens.spaceSm
+                            clip: true
+                            boundsBehavior: Flickable.StopAtBounds
+                            model: root.audioStreams
+
+                            delegate: Rectangle {
+                                id: stCard
+                                required property var modelData
+                                readonly property bool isMuted: modelData && modelData.muted === true
+                                readonly property bool isCorked: modelData && modelData.corked === true
+                                readonly property int volPct: modelData ? Number(modelData.volume || 0) : 0
+
+                                width: streamListView.width
+                                implicitHeight: stCardCol.implicitHeight + 16
+                                radius: RetroTokens.radiusSm
+                                color: RetroTokens.surfaceContainerLow
+                                border.width: RetroTokens.borderHairline
+                                border.color: stCard.isMuted ? RetroTokens.error : RetroTokens.outlineVariant
+
+                                ColumnLayout {
+                                    id: stCardCol
+                                    anchors.fill: parent
+                                    anchors.margins: RetroTokens.spaceSm
+                                    spacing: RetroTokens.spaceSm
+
+                                    // Row 1: App Title + Media/Tab Subtitle + Playing/Paused Badge + Mute
+                                    RowLayout {
+                                        Layout.fillWidth: true
+                                        spacing: RetroTokens.spaceSm
+
+                                        ColumnLayout {
+                                            Layout.fillWidth: true
+                                            spacing: 1
+
+                                            RowLayout {
+                                                Layout.fillWidth: true
+                                                spacing: RetroTokens.spaceXs
+
+                                                Text {
+                                                    text: stCard.modelData.appName || "App"
+                                                    color: RetroTokens.textPrimary
+                                                    font.family: RetroTokens.fontTitle
+                                                    font.pixelSize: RetroTokens.textBodyMd
+                                                    font.bold: true
+                                                    elide: Text.ElideRight
+                                                }
+
+                                                Rectangle {
+                                                    implicitWidth: stStateTxt.implicitWidth + 10
+                                                    implicitHeight: 16
+                                                    radius: 8
+                                                    color: stCard.isCorked ? RetroTokens.surfaceContainerHigh : RetroTokens.stickyYellow
+
+                                                    Text {
+                                                        id: stStateTxt
+                                                        anchors.centerIn: parent
+                                                        text: stCard.isCorked ? "Paused" : "Playing"
+                                                        color: stCard.isCorked ? RetroTokens.textMuted : RetroTokens.success
+                                                        font.family: RetroTokens.fontMono
+                                                        font.pixelSize: 9
+                                                        font.bold: true
+                                                    }
+                                                }
+
+                                                Item { Layout.fillWidth: true }
+                                            }
+
+                                            Text {
+                                                visible: (stCard.modelData.mediaName || "").length > 0
+                                                text: stCard.modelData.mediaName || ""
+                                                color: RetroTokens.textMuted
+                                                font.family: RetroTokens.fontBody
+                                                font.pixelSize: 11
+                                                elide: Text.ElideRight
+                                                Layout.fillWidth: true
+                                            }
+                                        }
+
+                                        // Per-App Mute Button (30x28 ergonomic target)
+                                        Rectangle {
+                                            id: appMuteBtn
+                                            readonly property bool hovered: appMuteMa.containsMouse
+                                            implicitWidth: 30
+                                            implicitHeight: 28
+                                            radius: RetroTokens.radiusSm
+                                            color: stCard.isMuted
+                                                ? RetroTokens.errorContainer
+                                                : (appMuteBtn.hovered ? RetroTokens.surfaceContainerHigh : RetroTokens.surfaceBright)
+                                            border.width: RetroTokens.borderHairline
+                                            border.color: stCard.isMuted ? RetroTokens.error : RetroTokens.outline
+                                            scale: appMuteMa.pressed ? 0.94 : 1.0
+
+                                            Behavior on scale { NumberAnimation { duration: SettingsStore.animationsEnabled ? 80 : 0 } }
+
+                                            Text {
+                                                anchors.centerIn: parent
+                                                text: stCard.isMuted ? "󰖁" : "󰕾"
+                                                color: stCard.isMuted ? RetroTokens.error : RetroTokens.primary
+                                                font.family: RetroTokens.fontMono
+                                                font.pixelSize: 13
+                                            }
+
+                                            MouseArea {
+                                                id: appMuteMa
+                                                anchors.fill: parent
+                                                hoverEnabled: true
+                                                cursorShape: Qt.PointingHandCursor
+                                                onClicked: root.toggleStreamMute(stCard.modelData.id)
+                                            }
+                                        }
+                                    }
+
+                                    // Row 2: Direct Output Routing Chips (e.g. [Laptop Speaker] [Bluetooth])
+                                    Flow {
+                                        Layout.fillWidth: true
+                                        spacing: RetroTokens.spaceXs
+
+                                        Repeater {
+                                            model: root.audioSinks
+
+                                            delegate: Rectangle {
+                                                id: routeChip
+                                                required property var modelData
+                                                readonly property bool isCurrent: stCard.modelData.sinkName === modelData.name
+                                                readonly property bool hovered: routeChipMa.containsMouse
+
+                                                implicitWidth: routeChipRow.implicitWidth + 14
+                                                implicitHeight: 28
+                                                radius: RetroTokens.radiusSm
+                                                color: routeChip.isCurrent
+                                                    ? RetroTokens.mustard
+                                                    : (routeChip.hovered ? RetroTokens.stickyCream : RetroTokens.surfaceBright)
+                                                border.width: RetroTokens.borderHairline
+                                                border.color: (routeChip.isCurrent || routeChip.hovered) ? RetroTokens.primary : RetroTokens.outlineVariant
+                                                scale: routeChipMa.pressed ? 0.96 : 1.0
+
+                                                Behavior on color { ColorAnimation { duration: RetroTokens.durationState } }
+                                                Behavior on scale { NumberAnimation { duration: SettingsStore.animationsEnabled ? 80 : 0; easing.type: Easing.OutCubic } }
+
+                                                RowLayout {
+                                                    id: routeChipRow
+                                                    anchors.centerIn: parent
+                                                    spacing: 4
+
+                                                    Text {
+                                                        text: root.sinkIconForKind(routeChip.modelData.kind)
+                                                        color: routeChip.isCurrent ? RetroTokens.primary : RetroTokens.textMuted
+                                                        font.family: RetroTokens.fontMono
+                                                        font.pixelSize: 11
+                                                    }
+
+                                                    Text {
+                                                        text: routeChip.modelData.shortName || "Output"
+                                                        color: routeChip.isCurrent ? RetroTokens.primary : RetroTokens.textPrimary
+                                                        font.family: RetroTokens.fontLabel
+                                                        font.pixelSize: 10
+                                                        font.bold: routeChip.isCurrent
+                                                    }
+                                                }
+
+                                                MouseArea {
+                                                    id: routeChipMa
+                                                    anchors.fill: parent
+                                                    hoverEnabled: true
+                                                    cursorShape: Qt.PointingHandCursor
+                                                    onClicked: {
+                                                        if (!routeChip.isCurrent) {
+                                                            root.moveStreamToSink(
+                                                                stCard.modelData.id,
+                                                                stCard.modelData.appName,
+                                                                routeChip.modelData.name,
+                                                                routeChip.modelData.shortName
+                                                            );
+                                                        }
+                                                    }
+                                                }
+                                            }
+                                        }
+                                    }
+
+                                    // Row 3: Per-App Volume Slider
+                                    RowLayout {
+                                        Layout.fillWidth: true
+                                        spacing: RetroTokens.spaceSm
+
+                                        Rectangle {
+                                            id: stVolBar
+                                            Layout.fillWidth: true
+                                            Layout.preferredHeight: 8
+                                            radius: 4
+                                            color: RetroTokens.surfaceContainerHigh
+                                            border.width: 1
+                                            border.color: RetroTokens.outline
+                                            clip: true
+
+                                            Rectangle {
+                                                anchors.left: parent.left; anchors.top: parent.top; anchors.bottom: parent.bottom
+                                                width: Math.round(parent.width * Math.min(1.0, stCard.volPct / 100.0))
+                                                radius: 3
+                                                color: stCard.isMuted ? RetroTokens.error : RetroTokens.olive
+
+                                                Behavior on width { NumberAnimation { duration: SettingsStore.animationsEnabled ? 80 : 0 } }
+                                            }
+
+                                            MouseArea {
+                                                anchors.fill: parent
+                                                cursorShape: Qt.PointingHandCursor
+                                                onClicked: function(mouse) {
+                                                    root.setStreamVolume(stCard.modelData.id, (mouse.x / Math.max(1, stVolBar.width)) * 100);
+                                                }
+                                            }
+                                        }
+
+                                        Text {
+                                            Layout.preferredWidth: 34
+                                            horizontalAlignment: Text.AlignRight
+                                            text: stCard.isMuted ? "Mute" : (stCard.volPct + "%")
+                                            color: stCard.isMuted ? RetroTokens.error : RetroTokens.textMuted
+                                            font.family: RetroTokens.fontMono
+                                            font.pixelSize: 10
+                                            font.bold: true
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
+            // Bottom Ergonomic Action Bar (Refresh Audio + Back to Wi-Fi & BT)
+            RowLayout {
+                Layout.fillWidth: true
+                spacing: RetroTokens.spaceSm
+
+                Text {
+                    text: root.actionFeedback.length > 0
+                        ? root.actionFeedback
+                        : "Tip: Route Spotify → Bluetooth and Brave (YouTube) → Laptop Speaker at the same time."
+                    color: root.feedbackIsError ? RetroTokens.error : RetroTokens.textMuted
+                    font.family: RetroTokens.fontMono
+                    font.pixelSize: 10
+                    elide: Text.ElideRight
+                    Layout.fillWidth: true
+                }
+
+                Rectangle {
+                    id: refreshAudioBtn
+                    readonly property bool hovered: refreshAudioMa.containsMouse
+                    implicitWidth: refreshAudioTxt.implicitWidth + 18
+                    implicitHeight: 30
+                    radius: RetroTokens.radiusSm
+                    color: refreshAudioBtn.hovered ? RetroTokens.surfaceContainerHigh : RetroTokens.surfaceContainer
+                    border.width: RetroTokens.borderHairline
+                    border.color: refreshAudioBtn.hovered ? RetroTokens.primary : RetroTokens.outline
+                    scale: refreshAudioMa.pressed ? 0.96 : 1.0
+
+                    Behavior on color { ColorAnimation { duration: RetroTokens.durationState } }
+                    Behavior on scale { NumberAnimation { duration: SettingsStore.animationsEnabled ? 80 : 0 } }
+
+                    Text {
+                        id: refreshAudioTxt
+                        anchors.centerIn: parent
+                        text: root.audioLoading ? "Scanning..." : "↻ Refresh Audio"
+                        color: RetroTokens.textPrimary
+                        font.family: RetroTokens.fontLabel
+                        font.pixelSize: RetroTokens.textLabelSm
+                        font.bold: true
+                    }
+
+                    MouseArea {
+                        id: refreshAudioMa
+                        anchors.fill: parent
+                        hoverEnabled: true
+                        cursorShape: Qt.PointingHandCursor
+                        onClicked: root.refreshAudioRouting()
+                    }
+                }
+
+                Rectangle {
+                    id: backConnBtn
+                    readonly property bool hovered: backConnMa.containsMouse
+                    implicitWidth: backConnTxt.implicitWidth + 18
+                    implicitHeight: 30
+                    radius: RetroTokens.radiusSm
+                    color: backConnBtn.hovered ? RetroTokens.caramel : RetroTokens.mustard
+                    border.width: RetroTokens.borderHairline
+                    border.color: RetroTokens.primary
+                    scale: backConnMa.pressed ? 0.96 : 1.0
+
+                    Behavior on color { ColorAnimation { duration: RetroTokens.durationState } }
+                    Behavior on scale { NumberAnimation { duration: SettingsStore.animationsEnabled ? 80 : 0 } }
+
+                    Text {
+                        id: backConnTxt
+                        anchors.centerIn: parent
+                        text: "← Wi-Fi & BT"
+                        color: RetroTokens.primary
+                        font.family: RetroTokens.fontLabel
+                        font.pixelSize: RetroTokens.textLabelSm
+                        font.bold: true
+                    }
+
+                    MouseArea {
+                        id: backConnMa
+                        anchors.fill: parent
+                        hoverEnabled: true
+                        cursorShape: Qt.PointingHandCursor
+                        onClicked: root.panelView = "connectivity"
+                    }
+                }
+            }
+        }
+
+        // Footer feedback strip (connectivity view)
         Text {
-            visible: root.actionFeedback.length > 0
+            visible: root.panelView === "connectivity" && root.actionFeedback.length > 0
             text: root.actionFeedback
             color: root.feedbackIsError ? RetroTokens.error : RetroTokens.textMuted
             font.family: RetroTokens.fontMono

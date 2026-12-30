@@ -177,15 +177,14 @@ Item {
                             font.bold: true
                             Layout.fillWidth: true
                         }
-                        Rectangle {
-                            implicitWidth: 22
-                            implicitHeight: 20
-                            radius: 4
-                            color: RetroTokens.surfaceContainer
-                            border.width: 1
-                            border.color: RetroTokens.outlineVariant
-                            Text { anchors.centerIn: parent; text: "↻"; color: RetroTokens.textPrimary; font.family: RetroTokens.fontMono; font.pixelSize: 11 }
-                            MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: root.refreshList() }
+                        RetroButton {
+                            text: "↻"
+                            variant: "secondary"
+                            controlHeight: 24
+                            horizontalPadding: RetroTokens.spaceXs
+                            fontSize: RetroTokens.textLabelSm
+                            monoFont: true
+                            onClicked: root.refreshList()
                         }
                     }
 
@@ -205,9 +204,13 @@ Item {
                                 Layout.fillWidth: true
                                 Layout.fillHeight: true
                                 radius: RetroTokens.radiusSm
-                                color: monBtn.selected ? RetroTokens.mustard : RetroTokens.surfaceContainer
+                                color: monBtn.selected ? RetroTokens.mustard : (monMouse.containsMouse ? RetroTokens.stickyCream : RetroTokens.surfaceContainer)
                                 border.width: RetroTokens.borderHairline
-                                border.color: monBtn.selected ? RetroTokens.primary : RetroTokens.outline
+                                border.color: (monBtn.selected || monMouse.containsMouse) ? RetroTokens.primary : RetroTokens.outline
+                                scale: monMouse.pressed ? 0.97 : 1.0
+
+                                Behavior on color { ColorAnimation { duration: RetroTokens.durationState } }
+                                Behavior on scale { NumberAnimation { duration: RetroTokens.durationPress; easing.type: Easing.OutCubic } }
 
                                 ColumnLayout {
                                     anchors.fill: parent
@@ -241,7 +244,9 @@ Item {
                                 }
 
                                 MouseArea {
+                                    id: monMouse
                                     anchors.fill: parent
+                                    hoverEnabled: true
                                     cursorShape: Qt.PointingHandCursor
                                     onClicked: {
                                         root.selectedMonitor = monBtn.modelData.name;
@@ -258,9 +263,13 @@ Item {
                             Layout.preferredWidth: 56
                             Layout.fillHeight: true
                             radius: RetroTokens.radiusSm
-                            color: allMonBtn.selected ? RetroTokens.mustard : RetroTokens.surfaceContainer
+                            color: allMonBtn.selected ? RetroTokens.mustard : (allMonMouse.containsMouse ? RetroTokens.stickyCream : RetroTokens.surfaceContainer)
                             border.width: RetroTokens.borderHairline
-                            border.color: allMonBtn.selected ? RetroTokens.primary : RetroTokens.outline
+                            border.color: (allMonBtn.selected || allMonMouse.containsMouse) ? RetroTokens.primary : RetroTokens.outline
+                            scale: allMonMouse.pressed ? 0.97 : 1.0
+
+                            Behavior on color { ColorAnimation { duration: RetroTokens.durationState } }
+                            Behavior on scale { NumberAnimation { duration: RetroTokens.durationPress; easing.type: Easing.OutCubic } }
 
                             ColumnLayout {
                                 anchors.centerIn: parent
@@ -270,7 +279,9 @@ Item {
                             }
 
                             MouseArea {
+                                id: allMonMouse
                                 anchors.fill: parent
+                                hoverEnabled: true
                                 cursorShape: Qt.PointingHandCursor
                                 onClicked: root.selectedMonitor = "all"
                             }

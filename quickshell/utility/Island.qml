@@ -990,7 +990,7 @@ Scope {
                                 readonly property bool hasHidden: LayoutStore.hiddenWidgetCount > 0 || !LayoutStore.dashboardVisible
 
                                 implicitWidth: widgetsMgrRow.implicitWidth + 14
-                                implicitHeight: 24
+                                implicitHeight: RetroTokens.hitSm
                                 radius: RetroTokens.radiusSm
                                 color: (root.widgetsManagerOpen || widgetsMgrBtn.hasHidden)
                                     ? RetroTokens.mustard
@@ -999,8 +999,10 @@ Scope {
                                 border.color: (root.widgetsManagerOpen || widgetsMgrBtn.hasHidden || widgetsMgrBtn.hovered)
                                     ? RetroTokens.primary
                                     : RetroTokens.outlineVariant
+                                scale: widgetsMgrMouse.pressed ? 0.96 : 1.0
 
                                 Behavior on color { ColorAnimation { duration: RetroTokens.durationState } }
+                                Behavior on scale { NumberAnimation { duration: RetroTokens.durationPress; easing.type: Easing.OutCubic } }
 
                                 RowLayout {
                                     id: widgetsMgrRow
@@ -1047,7 +1049,7 @@ Scope {
                                 readonly property bool hovered: clipHeaderMouse.containsMouse
 
                                 implicitWidth: clipHeaderRow.implicitWidth + 14
-                                implicitHeight: 24
+                                implicitHeight: RetroTokens.hitSm
                                 radius: RetroTokens.radiusSm
                                 color: root.clipboardOpen
                                     ? RetroTokens.mustard
@@ -1056,8 +1058,10 @@ Scope {
                                 border.color: (root.clipboardOpen || clipHeaderBtn.hovered)
                                     ? RetroTokens.primary
                                     : RetroTokens.outlineVariant
+                                scale: clipHeaderMouse.pressed ? 0.96 : 1.0
 
                                 Behavior on color { ColorAnimation { duration: RetroTokens.durationState } }
+                                Behavior on scale { NumberAnimation { duration: RetroTokens.durationPress; easing.type: Easing.OutCubic } }
 
                                 RowLayout {
                                     id: clipHeaderRow
@@ -1100,7 +1104,7 @@ Scope {
                                 readonly property bool hovered: settingsHeaderMouse.containsMouse
 
                                 implicitWidth: settingsHeaderRow.implicitWidth + 14
-                                implicitHeight: 24
+                                implicitHeight: RetroTokens.hitSm
                                 radius: RetroTokens.radiusSm
                                 color: root.settingsOpen
                                     ? RetroTokens.mustard
@@ -1109,8 +1113,10 @@ Scope {
                                 border.color: (root.settingsOpen || settingsHeaderBtn.hovered)
                                     ? RetroTokens.primary
                                     : RetroTokens.outlineVariant
+                                scale: settingsHeaderMouse.pressed ? 0.96 : 1.0
 
                                 Behavior on color { ColorAnimation { duration: RetroTokens.durationState } }
+                                Behavior on scale { NumberAnimation { duration: RetroTokens.durationPress; easing.type: Easing.OutCubic } }
 
                                 RowLayout {
                                     id: settingsHeaderRow
@@ -1152,8 +1158,8 @@ Scope {
                                 id: powerHeaderBtn
                                 readonly property bool hovered: powerHeaderMouse.containsMouse
 
-                                implicitWidth: 26
-                                implicitHeight: 24
+                                implicitWidth: 28
+                                implicitHeight: RetroTokens.hitSm
                                 radius: RetroTokens.radiusSm
                                 color: root.powerMenuOpen
                                     ? RetroTokens.errorContainer
@@ -1162,8 +1168,10 @@ Scope {
                                 border.color: (root.powerMenuOpen || powerHeaderBtn.hovered)
                                     ? RetroTokens.error
                                     : RetroTokens.outlineVariant
+                                scale: powerHeaderMouse.pressed ? 0.95 : 1.0
 
                                 Behavior on color { ColorAnimation { duration: RetroTokens.durationState } }
+                                Behavior on scale { NumberAnimation { duration: RetroTokens.durationPress; easing.type: Easing.OutCubic } }
 
                                 Text {
                                     anchors.centerIn: parent
@@ -1213,6 +1221,8 @@ Scope {
                                 border.color: (root.keepOpen || pinIslandBtn.hovered) ? RetroTokens.primary : RetroTokens.outline
 
                                 Behavior on color { ColorAnimation { duration: RetroTokens.durationState } }
+                                scale: pinIslandMouse.pressed ? 0.96 : 1.0
+                                Behavior on scale { NumberAnimation { duration: RetroTokens.durationPress; easing.type: Easing.OutCubic } }
 
                                 RowLayout {
                                     id: pinIslandRow
@@ -1257,6 +1267,8 @@ Scope {
                                 border.color: collapseBtn.hovered ? RetroTokens.primary : RetroTokens.outline
 
                                 Behavior on color { ColorAnimation { duration: RetroTokens.durationState } }
+                                scale: collapseMouse.pressed ? 0.96 : 1.0
+                                Behavior on scale { NumberAnimation { duration: RetroTokens.durationPress; easing.type: Easing.OutCubic } }
 
                                 RowLayout {
                                     id: collapseRow

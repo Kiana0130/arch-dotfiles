@@ -437,8 +437,8 @@ Item {
                                 spacing: 5
 
                                 Rectangle {
-                                    width: 8
-                                    height: 8
+                                    implicitWidth: 8
+                                    implicitHeight: 8
                                     radius: 2
                                     color: root.sliceColors[legRow.index % root.sliceColors.length]
                                     border.width: 1
@@ -449,7 +449,7 @@ Item {
                                     text: legRow.entry ? legRow.entry.appClass : ""
                                     color: RetroTokens.textPrimary
                                     font.family: RetroTokens.fontBody
-                                    font.pixelSize: 10
+                                    font.pixelSize: RetroTokens.textMicro
                                     elide: Text.ElideRight
                                     Layout.fillWidth: true
                                 }
@@ -458,7 +458,7 @@ Item {
                                     text: legRow.entry ? (Math.round(legRow.entry.ratio * 100) + "%") : ""
                                     color: RetroTokens.textMuted
                                     font.family: RetroTokens.fontMono
-                                    font.pixelSize: 10
+                                    font.pixelSize: RetroTokens.textMicro
                                 }
                             }
                         }
@@ -516,8 +516,8 @@ Item {
                         spacing: 6
 
                         Rectangle {
-                            width: 8
-                            height: 8
+                            implicitWidth: 8
+                            implicitHeight: 8
                             radius: 4
                             color: root.sliceColors[usageRow.index % root.sliceColors.length]
                             border.width: 1

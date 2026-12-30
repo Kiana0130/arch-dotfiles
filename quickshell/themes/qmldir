@@ -1,3 +1,4 @@
 singleton Theme 1.0 Theme.qml
 singleton RetroTokens 1.0 RetroTokens.qml
 PaperCard 1.0 PaperCard.qml
+RetroButton 1.0 RetroButton.qml

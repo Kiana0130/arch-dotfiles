@@ -105,9 +105,9 @@ All modules load strictly on demand via QML `Loader` and unload immediately when
 - **Screen Time** — Event-driven Hyprland active-app tracker (`appClass` + duration only, never window titles) with 7-day bar chart, donut breakdown, and daily comparison (`scripts/screen-time-history.py`).
 - **Wallpaper Manager** — Multi-monitor output selector (`eDP-1`, `DP-1`, `All`), live per-monitor previews, bundled Cozy Retro assets, and virtualized thumbnail grid (`cacheBuffer: 0`).
 - **Notifications** — Integrated `NotificationServer` with app grouping, actions, inline reply, Do Not Disturb, and bounded 50-item history (`notifications-history.json`, bodies never logged).
-- **Quick Controls** — Native PipeWire volume/mute, brightness (`brightnessctl`), UPower battery readout, NetworkManager Wi-Fi list/scan/connect/disconnect with masked transient password entry, and BlueZ paired/discovered device management.
+- **Quick Controls** — Native PipeWire volume/mute, **per-app PipeWire audio routing & output mixer** (`scripts/audio-routing.py`, e.g. Spotify → Bluetooth and Brave/YouTube → Laptop Speaker simultaneously), brightness (`brightnessctl`), UPower battery readout, NetworkManager Wi-Fi list/scan/connect/disconnect with masked transient password entry, and BlueZ paired/discovered device management.
 - **Clipboard History (`Super + C`)** — Lightweight Cozy Retro `cliphist` panel with instant keyboard focus, search, copy, delete, clear, and automatic `wl-paste --watch cliphist store` watcher recovery (`scripts/clipboard-helper.py`).
-- **Centralized Settings** — Lazy-loaded settings hub (`SettingsStore.qml` + `Settings.qml`) for Appearance, Desktop (Top Rail / Dynamic Island / Workspace / Dashboard toggles), Widgets, Clock (`12H`/`24H`, seconds, timezone), and Behavior, persisted atomically to `${XDG_CONFIG_HOME:-$HOME/.config}/arch-dotfiles/settings.json`.
+- **Centralized Settings** — Lazy-loaded settings hub (`SettingsStore.qml` + `Settings.qml`) for Appearance (including live window transparency & blur), Desktop (Top Rail / Dynamic Island / Workspace / Dashboard toggles), Widgets, Clock (`12H`/`24H`, seconds, timezone), Behavior, and **on-demand GitHub Updates** (`scripts/update-dotfiles.py`), persisted atomically to `${XDG_CONFIG_HOME:-$HOME/.config}/arch-dotfiles/settings.json`.
 - **Power Menu (`Super + X`)** — Compact keyboard-navigable Lock, Suspend, Logout, Reboot, and Shutdown overlay with safety confirmation for destructive actions.
 
 ### Dynamic Theme
@@ -493,6 +493,8 @@ arch-dotfiles/
 │   ├── apply-equalizer.py           # PipeWire / EasyEffects 10-band EQ controller
 │   ├── fetch-lyrics.py              # On-demand LRCLIB synced/plain lyrics fetcher & cache
 │   ├── clipboard-helper.py          # cliphist list/copy/delete/clear + watcher ensure helper
+│   ├── audio-routing.py             # PipeWire per-app output routing & mixer helper (pactl)
+│   ├── update-dotfiles.py           # Safe on-demand GitHub update checker & applier
 │   ├── sync-gcal.py                 # Private read-only ICS calendar sync
 │   ├── screen-time-history.py       # Multi-day screen time analytics aggregator
 │   ├── proc-snapshot.py             # Direct /proc CPU/RAM/process sampler

@@ -319,65 +319,26 @@ FocusScope {
             }
 
             // Refresh button
-            Rectangle {
-                id: refreshBtn
-                readonly property bool hovered: refreshMouse.containsMouse
-                implicitWidth: 30
-                implicitHeight: 32
-                radius: RetroTokens.radiusSm
-                color: refreshBtn.hovered ? RetroTokens.stickyYellow : RetroTokens.surfaceBright
-                border.width: RetroTokens.borderHairline
-                border.color: RetroTokens.outline
-
-                Text {
-                    anchors.centerIn: parent
-                    text: "↻"
-                    color: RetroTokens.primary
-                    font.family: RetroTokens.fontMono
-                    font.pixelSize: 13
-                    font.bold: true
-                }
-
-                MouseArea {
-                    id: refreshMouse
-                    anchors.fill: parent
-                    hoverEnabled: true
-                    cursorShape: Qt.PointingHandCursor
-                    onClicked: root.refreshList()
-                }
+            RetroButton {
+                text: "↻"
+                variant: "secondary"
+                controlHeight: 32
+                horizontalPadding: RetroTokens.spaceSm
+                fontSize: RetroTokens.textMonoMd
+                monoFont: true
+                onClicked: root.refreshList()
             }
 
             // Two-step Clear All button
-            Rectangle {
-                id: clearBtn
+            RetroButton {
                 visible: root.allItems.length > 0
-                readonly property bool hovered: clearMouse.containsMouse
-                implicitWidth: clearTxt.implicitWidth + 16
-                implicitHeight: 32
-                radius: RetroTokens.radiusSm
-                color: root.confirmClear
-                    ? RetroTokens.errorContainer
-                    : (clearBtn.hovered ? RetroTokens.surfaceContainerHigh : RetroTokens.surfaceBright)
-                border.width: RetroTokens.borderHairline
-                border.color: root.confirmClear ? RetroTokens.error : RetroTokens.outline
-
-                Text {
-                    id: clearTxt
-                    anchors.centerIn: parent
-                    text: root.confirmClear ? "Confirm Clear?" : "Clear All"
-                    color: root.confirmClear ? RetroTokens.error : RetroTokens.textPrimary
-                    font.family: RetroTokens.fontLabel
-                    font.pixelSize: RetroTokens.textLabelSm
-                    font.bold: root.confirmClear
-                }
-
-                MouseArea {
-                    id: clearMouse
-                    anchors.fill: parent
-                    hoverEnabled: true
-                    cursorShape: Qt.PointingHandCursor
-                    onClicked: root.clearAll()
-                }
+                text: root.confirmClear ? "Confirm Clear?" : "Clear All"
+                variant: root.confirmClear ? "danger" : "secondary"
+                active: root.confirmClear
+                controlHeight: 32
+                horizontalPadding: RetroTokens.spaceMd
+                fontSize: RetroTokens.textLabelSm
+                onClicked: root.clearAll()
             }
         }
 
@@ -518,42 +479,24 @@ FocusScope {
                             }
                         }
 
-                        // Delete single entry button
-                        Rectangle {
-                            id: delItemBtn
+                        // Delete single entry button (ergonomic 26px target)
+                        RetroButton {
                             visible: clipRow.selected || clipRow.hovered
-                            readonly property bool hovered: delMouse.containsMouse
-                            implicitWidth: 22
-                            implicitHeight: 22
-                            radius: 4
-                            color: delItemBtn.hovered ? RetroTokens.errorContainer : RetroTokens.surfaceContainer
-                            border.width: 1
-                            border.color: delItemBtn.hovered ? RetroTokens.error : RetroTokens.outlineVariant
+                            text: "×"
+                            variant: "danger"
+                            controlHeight: RetroTokens.hitSm
+                            horizontalPadding: RetroTokens.spaceXs
+                            fontSize: RetroTokens.textLabelSm
+                            monoFont: true
                             z: 4
-
-                            Text {
-                                anchors.centerIn: parent
-                                text: "×"
-                                color: RetroTokens.error
-                                font.family: RetroTokens.fontMono
-                                font.pixelSize: 11
-                                font.bold: true
-                            }
-
-                            MouseArea {
-                                id: delMouse
-                                anchors.fill: parent
-                                hoverEnabled: true
-                                cursorShape: Qt.PointingHandCursor
-                                onClicked: root.deleteItem(clipRow.modelData)
-                            }
+                            onClicked: root.deleteItem(clipRow.modelData)
                         }
                     }
 
                     MouseArea {
                         id: rowMouse
                         anchors.fill: parent
-                        anchors.rightMargin: 30
+                        anchors.rightMargin: 36
                         hoverEnabled: true
                         cursorShape: Qt.PointingHandCursor
                         onEntered: {
